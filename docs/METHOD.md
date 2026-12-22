@@ -68,7 +68,7 @@ Every six months: Engle-Granger cointegration on two years of prices within rela
 - **Revised data.** FRED serves today's version of history. Publication delays are respected, later revisions are not. Payrolls and industrial production are the most affected.
 - **Free prices.** Yahoo's currency and futures histories contain glitches. Obvious ones are removed. Futures are front-month and ignore the cost of rolling.
 - **No interest on currencies.** Currency returns are price only.
-- **Versions tried.** Three versions of the engine were run on real data before release. The changes were fixes to defects, not tuning for a better result, but each look at history uses some of it up. The live record is the only clean test.
+- **Versions tried.** Four builds of the engine were run on real data before release. The changes were fixes to defects, not tuning for a better result, but each look at history uses some of it up. The live record is the only clean test. The ledger was reset once, on the day of release, to drop calls made by an unfinished build.
 - **Managed prices.** The Iraqi dinar, Vietnamese dong and Venezuelan bolivar are set or steered by governments. No price pattern predicts an official decision, so they are followed but not scored.
 
 ## What the missing sources would need

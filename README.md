@@ -79,4 +79,4 @@ A bot can read the latest results at `https://raw.githubusercontent.com/Dusters7
 
 ---
 
-Research output, not financial advice. The author of a backtest is always tempted to believe it.
+Research output, not financial advice.
