@@ -1,6 +1,6 @@
-import { $, h, s, num, pct, plain, money, price, day, hint, unhint, lines, bars, trace } from "./ui.js?v=3";
-import { start } from "./scene.js?v=3";
-import { touchOdds, usd, portfolio, advise, toCsv, fromCsv, fromHydra, NAMES } from "./calc.js?v=3";
+import { $, h, s, num, pct, plain, money, price, day, hint, unhint, lines, bars, trace } from "./ui.js?v=4";
+import { start } from "./scene.js?v=4";
+import { touchOdds, usd, portfolio, advise, toCsv, fromCsv, fromHydra, NAMES } from "./calc.js?v=4";
 
 const REPO = "Dusters777/Horizon-synergy";
 const RAW = `https://raw.githubusercontent.com/${REPO}/data/`;
@@ -514,7 +514,10 @@ function layout() {
     // on narrow screens the sun would sit behind the words, so the sea starts lower
     line = end + (W < 1080 ? Math.max(0, w.sunY) * 700 + 58 : 30); H = line + (small ? 78 : 92); plot.replaceChildren(); scene.lights([]); }
   stage.style.height = H + "px"; stage.style.setProperty("--at", (line / H * 100).toFixed(2) + "%");
-  scene.set({ line: line / H, sunY: w.sunY, chop: w.chop, haze: w.haze, sunX: small ? .30 : .20 + at * .026, night: document.documentElement.dataset.theme === "dark" ? 1 : 0 });
+  const sunX = small ? .30 : .20 + at * .026;
+  // only seen where the browser cannot draw the live sky
+  stage.classList.toggle("plain", !scene.ok); stage.style.setProperty("--sx", (50 + sunX * 100).toFixed(1) + "%"); stage.style.setProperty("--sy", (line - w.sunY * 700).toFixed(0) + "px");
+  scene.set({ line: line / H, sunY: w.sunY, chop: w.chop, haze: w.haze, sunX, night: document.documentElement.dataset.theme === "dark" ? 1 : 0 });
   bar();
 }
 const bar = () => $(".top").classList.toggle("solid", scrollY > stage.offsetHeight - 96);
@@ -522,8 +525,10 @@ addEventListener("scroll", bar, { passive: true });
 let wide = innerWidth, late = 0;
 addEventListener("resize", () => { clearTimeout(late); late = setTimeout(() => { if (!D.signals) return; if (Math.abs(innerWidth - wide) > 1 && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) { wide = innerWidth; draw(); if ($("#sheet").open && sheetFor) { const y = $("#sheet").scrollTop; open(sheetFor); $("#sheet").scrollTop = y; } } else layout(); }, 120); });
 new ResizeObserver(() => { if (here() !== "today") layout(); }).observe(hero);
+let tellLive = () => {};
 /** New prices must not wipe a form that is being filled in. */
 function refresh() {
+  tellLive();
   if (/^(INPUT|SELECT)$/.test(document.activeElement?.tagName) || $("#sheet").open || adding) return;
   if (["today", "watchlist", "portfolio"].includes(here())) { const y = scrollY; draw(); scrollTo(0, y); }
 }
@@ -544,7 +549,8 @@ const [a, b, c] = await Promise.all([grab("signals"), grab("research"), grab("re
 if (a && b && c) {
   Object.assign(D, { signals: a, research: b, returns: c });
   const old = (Date.now() - new Date(a.generated)) / 36e5;
-  $("#status").textContent = `Prices to ${day(a.asof)}. ${old > 96 ? "The engine has not run for " + Math.round(old / 24) + " days. Check the Actions tab on GitHub." : ""}`;
+  const dated = `Prices to ${day(a.asof)}. ${old > 96 ? "The engine has not run for " + Math.round(old / 24) + " days. Check the Actions tab on GitHub." : ""}`;
+  tellLive = () => { $("#status").textContent = dated + (Object.values(live).some(q => q.src === "live") ? "Crypto is live." : ""); }; tellLive();
   $("#foot").replaceChildren(h("p", null, "Research output, not financial advice. Scores describe past patterns and can be wrong. Prices are free feeds and may be delayed. "), h("p", { style: { "margin-top": "6px" } }, "Data: Yahoo Finance, FRED, CFTC, New York Fed, Wikimedia, Coin Metrics, CoinGecko, DEX Screener, Google News, Alternative.me, and the Geopolitical Risk Index by Caldara and Iacoviello. ", h("a", { href: `https://github.com/${REPO}` }, "Code and method on GitHub")));
   draw(true); crypto(); tokens(); quotes();
   setInterval(crypto, 6e4); setInterval(tokens, 6e4); setInterval(quotes, 6e5);

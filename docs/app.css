@@ -40,6 +40,8 @@ nav a[aria-current]::after{transform:none}
 
 /* ---------- the living horizon ---------- */
 #stage{position:relative;overflow:hidden;min-height:300px;color:#fff;--focus:#fff;background:linear-gradient(#0b1f35,#2c5570 calc(var(--at,61%) - 16%),#c98f66 calc(var(--at,61%) - .3%),#123a4e var(--at,61%),#07222f);transition:height .9s var(--ease)}
+#stage.plain::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at var(--sx) var(--sy),#fbeed5 30px,rgb(255 208 146/.5) 32px,rgb(246 172 112/.22) 120px,transparent 300px) 0 0/100% var(--at) no-repeat,radial-gradient(ellipse 70px 100% at var(--sx) 0,rgb(255 208 146/.42),transparent) 0 100%/100% calc(100% - var(--at)) no-repeat}
+:root[data-theme=dark] #stage.plain::before{background:radial-gradient(circle at var(--sx) var(--sy),#cfe2ea 21px,rgb(150 190 210/.3) 23px,rgb(110 160 185/.14) 120px,transparent 300px) 0 0/100% var(--at) no-repeat,radial-gradient(ellipse 50px 100% at var(--sx) 0,rgb(170 205 222/.3),transparent) 0 100%/100% calc(100% - var(--at)) no-repeat}
 :root[data-theme=dark] #stage{background:linear-gradient(#050d18,#112838 calc(var(--at,61%) - 16%),#3b5a6c calc(var(--at,61%) - .3%),#0a1c28 var(--at,61%),#040c13)}
 #sea{position:absolute;inset:0;width:100%;height:100%}
 #plot{position:absolute;inset:0}
