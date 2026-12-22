@@ -1,5 +1,7 @@
 # Horizon Synergy
 
+**[Open the dashboard](https://dusters777.github.io/Horizon-synergy/)**
+
 An economic intelligence engine and dashboard that runs on free data and free hosting.
 
 It reads the economy, scores about 150 assets, explains every score in plain English, tracks your portfolio against rules you set, and keeps a public record of every call it makes so you can see whether it is any good.
@@ -8,7 +10,7 @@ It reads the economy, scores about 150 assets, explains every score in plain Eng
 
 ## Turn on the website
 
-1. **Settings → Pages.** Source: *Deploy from a branch*. Branch: `main`, folder: `/docs`. Save.
+1. **Settings → Pages.** Source: *Deploy from a branch*. Branch: `main`. Either folder works. Save.
 2. Open `https://dusters777.github.io/Horizon-synergy/` after a minute or two.
 
 The engine runs by itself on weekdays at 22:15 UTC, after the US market closes. To run it now, open **Actions → Run engine → Run workflow**.
