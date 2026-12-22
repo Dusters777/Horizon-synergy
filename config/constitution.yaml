@@ -1,0 +1,52 @@
+# THE CONSTITUTION
+# The rules the machine must obey. The engine reads this file and never writes it.
+# Changing a rule is a human decision, made here, visible in git history.
+
+horizon_days: 21            # every forecast is about the next ~month of trading
+rebalance_days: 5           # decisions are made weekly, not on every wiggle
+
+calls:                      # opportunity score (0-100) needed for each call
+  strong_buy: 90
+  buy: 70
+  exit_buy: 55              # a Buy stays a Buy until it falls below this (stops flip-flopping)
+  reduce: 30
+  sell: 10
+  min_trend_to_buy: 30      # below this trend score a high score is only "Watch"
+  min_evidence_t: 2.0       # no "Strong" calls unless the model's own track record clears this
+
+limits:
+  max_position: 0.10        # of portfolio
+  max_class: 0.30           # of portfolio, per asset class
+  max_crypto: 0.15
+  max_gross: 1.00           # 1.00 = no leverage, ever
+  max_names: 20
+  target_vol: 0.12          # yearly
+  long_only: true
+
+brakes:
+  drawdown_start: 0.08      # start cutting exposure here
+  drawdown_full: 0.20       # at this loss, exposure is down to the floor
+  drawdown_floor: 0.25
+  stress_trigger: 0.80      # market-stress reading (0-1) that halves exposure
+  stress_multiplier: 0.50
+
+eligibility:                # an asset must pass all of these before it can be scored
+  min_history_days: 300
+  max_stale_days: 5
+  max_flat_share: 0.40      # share of days with no price change: above this, the price is administered
+  max_vol: 2.00             # yearly volatility above 200% = lottery ticket, veto
+
+costs_bps:                  # one-way trading cost assumed in every backtest
+  equity: 8
+  index: 4
+  sector: 4
+  bond: 4
+  metal: 5
+  commodity: 6
+  fx: 4
+  crypto: 25
+
+live_money_gate:            # all must be true before trusting this with real money
+  min_live_calls: 100
+  min_live_months: 6
+  min_live_hit_edge: 0.03   # calls must beat the coin-flip base rate by 3 points

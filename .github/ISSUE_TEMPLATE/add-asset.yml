@@ -1,0 +1,29 @@
+name: Add an asset
+description: Adds a symbol to the engine's watchlist. Works only for the repository owner.
+title: "Add asset"
+labels: []
+body:
+  - type: input
+    id: symbol
+    attributes:
+      label: Symbol
+      description: "Yahoo Finance symbol. Examples: AAPL, BTC-USD, GC=F, MXN=X"
+    validations: {required: true}
+  - type: input
+    id: name
+    attributes:
+      label: Name
+  - type: dropdown
+    id: class
+    attributes:
+      label: Class
+      options: [equity, index, sector, bond, metal, commodity, fx, crypto]
+    validations: {required: true}
+  - type: dropdown
+    id: invert
+    attributes:
+      label: Quoted per US dollar?
+      description: "Yes for currencies such as MXN=X, where a rising number means the currency is falling."
+      options: ["No", "Yes"]
+      default: 0
+    validations: {required: true}

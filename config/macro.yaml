@@ -1,0 +1,36 @@
+# Macro series from FRED (no key needed).
+# lag = calendar days between the date printed on the data point and the day the public could see it.
+# This is what stops the backtest from trading on numbers that had not been published yet.
+fred:
+  # growth
+  INDPRO:     {lag: 48, name: Industrial production}
+  PAYEMS:     {lag: 38, name: Nonfarm payrolls}
+  ICSA:       {lag: 6,  name: Initial jobless claims}
+  PERMIT:     {lag: 50, name: Building permits}
+  UMCSENT:    {lag: 30, name: Consumer sentiment}
+  WEI:        {lag: 6,  name: Weekly economic index}
+  UNRATE:     {lag: 38, name: Unemployment rate}
+  RSAFS:      {lag: 47, name: Retail sales}
+  # inflation
+  CPIAUCSL:   {lag: 45, name: Consumer prices}
+  PCEPILFE:   {lag: 62, name: Core PCE prices}
+  T10YIE:     {lag: 1,  name: 10-year breakeven inflation}
+  CES0500000003: {lag: 38, name: Average hourly earnings}
+  # policy and liquidity
+  DFF:        {lag: 2,  name: Fed funds rate}
+  DGS2:       {lag: 1,  name: 2-year Treasury yield}
+  DGS10:      {lag: 1,  name: 10-year Treasury yield}
+  DFII10:     {lag: 1,  name: 10-year real yield}
+  T10Y2Y:     {lag: 1,  name: Yield curve (10y minus 2y)}
+  DTB3:       {lag: 1,  name: 3-month Treasury bill}
+  WALCL:      {lag: 2,  name: Fed balance sheet}
+  WDTGAL:     {lag: 2,  name: Treasury cash balance}
+  RRPONTSYD:  {lag: 1,  name: Reverse repo}
+  M2SL:       {lag: 57, name: M2 money supply}
+  # credit and stress. Moody's Baa is used because FRED now carries only 3 years of ICE high-yield data.
+  BAA10Y:     {lag: 2,  name: Baa corporate spread}
+  NFCI:       {lag: 6,  name: Chicago Fed financial conditions}
+  VIXCLS:     {lag: 1,  name: VIX}
+  # non-traditional
+  USEPUINDXD: {lag: 2,  name: Economic policy uncertainty (news-based)}
+  TSIFRGHT:   {lag: 75, name: Freight transportation index}

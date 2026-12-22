@@ -1,0 +1,32 @@
+name: Refresh quotes
+
+on:
+  schedule:
+    - cron: "10,40 13-21 * * 1-5"    # twice an hour while US markets are open
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: horizon-data
+  cancel-in-progress: false
+
+jobs:
+  quotes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install --quiet -e .
+      - run: tools/restore_data.sh
+      - run: test -f docs/data/signals.json || { echo "Run the engine first"; exit 1; }
+      - run: horizon quotes
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: tools/publish_data.sh docs/data "Quotes $(date -u +%FT%TZ)"
