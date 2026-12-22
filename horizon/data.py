@@ -143,6 +143,15 @@ def fetch_prices(meta, start=START, health=None):
             time.sleep(1)
     except Exception as e:  # noqa: BLE001 - backups follow
         health.append(dict(source="Yahoo Finance (batch)", ok=False, note=f"{type(e).__name__}: {e}"[:160]))
+    missed = [s for s in symbols if s not in got]
+    if missed and got:                         # a busy free feed often answers on the second ask
+        time.sleep(15)
+        try:
+            again = _yahoo_batch(missed, start)
+            got.update(again)
+            via.update({s: "Yahoo Finance" for s in again})
+        except Exception:  # noqa: BLE001 - backups follow
+            pass
     for s in [s for s in symbols if s not in got]:
         for name, fn in (("Yahoo Finance (direct)", _yahoo_direct), ("Stooq", _stooq)):
             try:

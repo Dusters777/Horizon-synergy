@@ -4,7 +4,7 @@ An economic intelligence engine and dashboard that runs on free data and free ho
 
 It reads the economy, scores about 150 assets, explains every score in plain English, tracks your portfolio against rules you set, and keeps a public record of every call it makes so you can see whether it is any good.
 
-**Where it stands today:** the model grades itself **Unproven**. Over 18 years of history it had never seen, its rankings were slightly better than chance, but following it returned about the same as owning a bit of everything (6.3% a year against 6.6%), with a smaller worst loss (11% against 14%). The Proof page always shows the current numbers. Paper trade it. Do not trade it with real money until its live record earns that.
+**Where it stands today:** the model grades itself **Unproven**. Over 18 years of history it had never seen, its rankings were slightly better than chance, but following it returned about the same as owning a bit of everything (about 6% a year against 6.5%), with a smaller worst loss (11% against 14%). The Proof page always shows the current numbers. Paper trade it. Do not trade it with real money until its live record earns that.
 
 ## Turn on the website
 
@@ -70,7 +70,7 @@ The briefing is written from the engine's own numbers and needs no AI. To have a
 
 ```bash
 pip install -e ".[dev]"
-horizon run        # full analysis, about 3 minutes
+horizon run        # full analysis, takes a few minutes
 horizon serve      # dashboard at http://localhost:8000
 pytest             # proves, among other things, that nothing looks ahead
 ```
