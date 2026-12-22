@@ -1,5 +1,6 @@
-import { $, h, s, num, pct, plain, money, price, day, hint, unhint, lines, bars } from "./ui.js";
-import { touchOdds, usd, portfolio, advise, toCsv, fromCsv, fromHydra, NAMES } from "./calc.js";
+import { $, h, s, num, pct, plain, money, price, day, hint, unhint, lines, bars, trace } from "./ui.js?v=3";
+import { start } from "./scene.js?v=3";
+import { touchOdds, usd, portfolio, advise, toCsv, fromCsv, fromHydra, NAMES } from "./calc.js?v=3";
 
 const REPO = "Dusters777/Horizon-synergy";
 const RAW = `https://raw.githubusercontent.com/${REPO}/data/`;
@@ -10,7 +11,7 @@ const live = {};                   // symbol -> { p, d1, src }
 const PAGES = { today: "Today", watchlist: "Watchlist", portfolio: "Portfolio", economy: "Economy", ripples: "Ripples", pairs: "Pairs", proof: "Proof" };
 
 /* ---------- your own data, kept only in this browser ---------- */
-const blank = { on: [], off: [], targets: {}, prices: {}, holdings: [], cash: 0, theme: null };
+const blank = { on: [], off: [], targets: {}, prices: {}, holdings: [], cash: 0, theme: null, still: false };
 let my = { ...blank };
 try { my = { ...blank, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { /* private window: works, but will not be remembered */ }
 const target = a => (Object.hasOwn(my.targets, a.symbol) ? my.targets[a.symbol] : a.target) || null;      // US dollars each
@@ -84,44 +85,58 @@ const move = x => h("span", { class: tone(x) }, pct(x));
 function gauge(v) {
   if (v == null) return "\u2013";
   const w = Math.abs(v - 50);
-  return h("span", { class: "gauge" }, h("span", null, v.toFixed(0)), h("i", null, h("b", { style: { left: (v >= 50 ? 50 : v) + "%", width: w + "%", background: v >= 50 ? "var(--for)" : "var(--against)" } })));
+  return h("span", { class: "gauge" }, h("span", null, v.toFixed(0)), h("i", null, h("b", { style: { left: (v >= 50 ? 50 : v) + "%", width: w + "%", background: v >= 50 ? "var(--for)" : "var(--against)" } }), h("u", { style: { left: v + "%", background: v >= 50 ? "var(--for)" : "var(--against)" } })));
 }
+const year = a => trace(a.hist?.px, { label: `${a.name}, price over the past year` }) || "\u2013";
 const namecell = a => h("td", null, h("button", { class: "link", type: "button", onclick: e => { e.stopPropagation(); open(a.symbol); } }, a.name), " ", h("span", { class: "sym" }, a.symbol));
 const go = a => ({ class: "go", onclick: e => { if (!e.target.closest("button,input,a")) open(a.symbol); } });
 const star = a => h("button", { class: "btn small", type: "button", "aria-label": `${mine(a) ? "Remove" : "Add"} ${a.name} ${mine(a) ? "from" : "to"} watchlist`, onclick: () => { toggle(a); draw(); } }, mine(a) ? "Remove" : "Watch");
 
-function horizon(list, { height = innerWidth < 700 ? 520 : 760 } = {}) {
-  const W = innerWidth < 700 ? 480 : 820, H = height, P = 30, X = t => P + t / 100 * (W - 2 * P), Y = v => 24 + (100 - v) / 100 * (H - 48);
-  const pts = list.filter(a => a.score != null && a.trend != null);
-  const boxes = [], hits = (x, y, w) => boxes.some(b => x < b[0] + b[2] && x + w > b[0] && Math.abs(y - b[1]) < 17);
-  pts.forEach(a => boxes.push([X(a.trend) - 7, Y(a.score) + 4, 14]));
+/** Every scored asset as a light above or below the waterline. Drawn over the living sea, so it takes its measurements. */
+function horizon(list, W, H, top, line, bottom) {
+  const small = W < 700, P = small ? 26 : Math.max(70, (W - 1400) / 2 + 60);
+  const X = t => P + t / 100 * (W - 2 * P), Y = v => (v >= 50 ? line - 14 - (v - 50) / 50 * (line - 14 - top) : line + 16 + (50 - v) / 50 * (bottom - line - 16));
+  const pts = list.filter(a => a.score != null && a.trend != null).sort((a, b) => b.score - a.score);
+  const boxes = [], hits = (x, y, w) => boxes.some(b => x < b[0] + b[2] && x + w > b[0] && Math.abs(y - b[1]) < 18);
+  pts.forEach(a => boxes.push([X(a.trend) - 8, Y(a.score) + 4, 16]));
+  const edge = small ? 20 : P - 10;
+  boxes.push([edge, line - 6, 130], [edge, line + 27, small ? 52 : 100], [W - edge - 100, line + 27, 100], [edge, bottom + 34, 170], [W - edge - 130, bottom + 34, 130]);
   const label = {};
   [...pts].sort((a, b) => (mine(b) - mine(a)) || Math.abs(b.score - 50) - Math.abs(a.score - 50)).forEach(a => {
-    const w = a.name.length * 7.3 + 6, x = X(a.trend), y = Y(a.score) + 5;
-    for (const [lx, anchor] of [[x + 11, "start"], [x - 11 - w, "end"]]) {
-      const crosses = Math.abs(y - 5 - H / 2) < 11;
-      if (lx > 4 && lx + w < W - 4 && !hits(lx, y, w) && !crosses) { boxes.push([lx, y, w]); label[a.symbol] = [anchor === "start" ? x + 11 : x - 11, y, anchor]; break; }
+    const w = a.name.length * 7.6 + 6, x = X(a.trend), y = Y(a.score) + 5;
+    for (const [lx, anchor] of [[x + 13, "start"], [x - 13 - w, "end"]]) {
+      if (lx > 4 && lx + w < W - 4 && !hits(lx, y, w)) { boxes.push([lx, y, w]); label[a.symbol] = [anchor === "start" ? x + 13 : x - 13, y, anchor]; break; }
     }
   });
-  const up = document.documentElement.dataset.theme === "dark" ? "#e4edf3" : "#12354d";
-  const col = a => (a.score >= 50 ? up : "var(--sea-ink)");
-  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "group", "aria-label": "Every asset by opportunity score, up and down, and trend, left to right" },
-    s("line", { x1: 0, x2: W, y1: H / 2, y2: H / 2, stroke: "var(--sun)", "stroke-width": 2.5 }),
-    s("text", { x: 12, y: 22, fill: up, "font-size": 14, "font-weight": 600 }, "Favored"),
-    s("text", { x: W - 12, y: H - 12, fill: "var(--sea-ink)", "font-size": 14, "font-weight": 600, "text-anchor": "end" }, "Out of favor"),
-    pts.map(a => {
-      const x = X(a.trend), y = Y(a.score), l = label[a.symbol];
-      const g = s("g", { class: "dot", tabindex: 0, role: "button", "aria-label": `${a.name}: ${title(a.call)}, score ${a.score.toFixed(0)}, trend ${a.trend.toFixed(0)}` },
-        s("circle", { class: "hit", cx: x, cy: y, r: 13, fill: "transparent" }),
-        s("circle", { cx: x, cy: y, r: mine(a) ? 6 : 4.5, fill: col(a), stroke: a.score >= 50 ? "var(--sky)" : "var(--sea)", "stroke-width": 2, "fill-opacity": mine(a) ? 1 : .72 }),
-        l && s("text", { x: l[0], y: l[1], "text-anchor": l[2], "font-size": 14, fill: col(a), "font-weight": mine(a) ? 600 : 400 }, a.name));
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "group", "aria-label": "Every asset by opportunity score, up and down, and trend, left to right" },
+    s("defs", null, s("radialGradient", { id: "glow" }, s("stop", { offset: "0", "stop-color": "#fff", "stop-opacity": .95 }), s("stop", { offset: ".28", "stop-color": "#e3f1fb", "stop-opacity": .38 }), s("stop", { offset: "1", "stop-color": "#bfe0f5", "stop-opacity": 0 }))),
+    s("text", { class: "axis-note", x: edge, y: line - 10 }, small ? "Favored" : "Favored, above 50"),
+    s("text", { class: "axis-note", x: edge, y: line + 23 }, small ? "Falling" : "Trend falling"),
+    s("text", { class: "axis-note", x: W - edge, y: line + 23, "text-anchor": "end" }, small ? "Rising" : "Trend rising"),
+    pts.map((a, i) => {
+      const x = X(a.trend), y = Y(a.score), l = label[a.symbol], up = a.score >= 50, own = mine(a);
+      const g = s("g", { class: "dot" + (own ? "" : " other"), tabindex: 0, role: "button", style: { "--dy": line - y + "px", "--i": i % 40 }, "aria-label": `${a.name}: ${title(a.call)}, score ${a.score.toFixed(0)}, trend ${a.trend.toFixed(0)}` },
+        s("line", { class: "fall", x1: x, x2: x, y1: y, y2: line }),
+        s("circle", { cx: x, cy: y, r: 15, fill: "transparent" }),
+        up && s("circle", { "pointer-events": "none", cx: x, cy: y, r: own ? 26 : 17, fill: "url(#glow)", opacity: own ? .95 : .7 }),
+        s("circle", { class: "halo", cx: x, cy: y, r: 34, fill: "url(#glow)" }),
+        s("circle", { class: "core", cx: x, cy: y, r: own ? 5 : 3.4, fill: up ? "#fff" : own ? "#a9d3ec" : "#6f9db8", stroke: up ? "none" : "rgb(4 24 38 / .55)", "stroke-width": 2 }),
+        l && s("text", { x: l[0], y: l[1], "text-anchor": l[2] }, a.name));
       g.addEventListener("click", () => open(a.symbol));
       g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(a.symbol); } });
-      g.addEventListener("pointermove", e => hint(e.clientX, e.clientY, h("div", null, a.name), h("div", null, `${title(a.call)}. Score ${a.score.toFixed(0)}, trend ${a.trend.toFixed(0)}`)));
-      g.addEventListener("pointerleave", unhint);
+      const show = (cx, cy) => hint(cx, cy, h("div", null, h("b", null, a.name)), h("div", null, `${title(a.call)}. Score ${a.score.toFixed(0)}, trend ${a.trend.toFixed(0)}`), trace(a.hist?.px, { w: 190, h: 42, color: "currentColor" }) || "");
+      g.addEventListener("pointermove", e => show(e.clientX, e.clientY));
+      g.addEventListener("focus", () => { if (g.matches(":focus-visible")) { const r = g.querySelector(".core").getBoundingClientRect(); show(r.right, r.top); } });
+      g.addEventListener("pointerleave", unhint); g.addEventListener("blur", unhint);
       return g;
     }));
-  return pts.length ? h("div", null, h("div", { class: "sea" }, svg), h("div", { class: "ends" }, h("span", null, "Trend falling"), h("span", null, "Trend rising"))) : h("p", { class: "empty" }, "None of these assets has a score yet.");
+  return { svg, lights: pts.filter(a => a.score >= 50).map(a => ({ x: X(a.trend), y: Y(a.score), s: mine(a) ? .75 : .34 })), count: pts.length };
+}
+
+/** What the sky is showing, in numbers. The same figures drive the picture and the words under it. */
+function weather() {
+  const r = D.signals.regime, sc = D.signals.assets.filter(a => a.score != null), breadth = sc.filter(a => a.score >= 50).length / (sc.length || 1), clamp = x => Math.max(0, Math.min(1, x));
+  return { breadth, stress: r.stress, clear: r.confidence, sunY: -.012 + .25 * clamp((breadth - .2) / .6), chop: .42 + 1.05 * r.stress, haze: clamp((.62 - r.confidence) / .4) };
 }
 
 function seg(options, now, pick) {
@@ -129,22 +144,24 @@ function seg(options, now, pick) {
 }
 
 /* ---------- pages ---------- */
-let view = "mine";
+let view = "mine", stars = [];
 const pages = {};
 
 pages.today = () => {
   const d = D.signals, all = d.assets, list = all.filter(mine), scored = list.filter(a => a.score != null), over = scored.filter(a => a.score >= 50).length;
   const buys = scored.filter(a => /BUY/.test(a.call)).length;
   const head = scored.length ? `${over} of your ${scored.length} scored assets ${over === 1 ? "is" : "are"} above the horizon${buys ? `, and ${buys} ${buys === 1 ? "earns" : "earn"} a Buy` : ". None earns a Buy"}` : "Add assets to your watchlist to see them here";
-  const wild = d.wildcards.map(find), show = view === "mine" ? list : view === "wild" ? [...wild, ...d.avoid.map(find)] : all;
+  const sky = weather(), wild = d.wildcards.map(find);
+  stars = view === "mine" ? list : view === "wild" ? [...wild, ...d.avoid.map(find)] : all;
   return [
     h("h1", null, head + "."),
     h("p", { class: "lede" }, "Height is the opportunity score: what the model expects over the next month compared with a typical asset. Left to right is the trend: where the price has been heading. They often disagree, and that is worth knowing."),
-    h("section", { class: "two", style: { "margin-top": "22px" } },
-      h("div", null, h("div", { class: "row", style: { "margin-bottom": "10px" } }, seg({ mine: "My watchlist", wild: "Wildcards", all: "Everything" }, view, k => { view = k; draw(); })), horizon(show),
-        view === "wild" && h("p", { class: "note", style: { "margin-top": "8px" } }, "The strongest and weakest assets that are not on the default watchlist.")),
-      h("div", { class: "brief panel" }, d.briefing_ai ? h("div", null, h("h3", null, "Today's briefing"), h("p", null, d.briefing_ai)) : null,
-        d.briefing.map(b => h("div", null, h("h3", null, b.title), h("p", null, b.title === "On your watchlist" ? yours(scored) : b.text))))),
+    seg({ mine: "My watchlist", wild: "Wildcards", all: "Everything" }, view, k => { view = k; draw(true); }),
+    h("div", { class: "sky-note" }, h("p", null, h("b", null, h("span", { class: "day" }, "Sun"), h("span", { class: "night" }, "Moon"), `: ${plain(sky.breadth)} of assets are favored. `), "It climbs as more of the market does well."),
+      h("p", null, h("b", null, `Sea: stress is ${sky.stress >= .8 ? "high" : sky.stress >= .6 ? "raised" : sky.stress >= .35 ? "normal" : "low"}. `), "The waves roughen as markets worry."),
+      h("p", null, h("b", null, `Air: the season is ${sky.clear >= .6 ? "clear" : sky.clear >= .4 ? "fairly clear" : "unclear"}. `), "Haze thickens when the economy has no clear direction.")),
+    h("section", { class: "brief" }, d.briefing_ai ? h("div", { class: "lead" }, h("h3", null, "Today's briefing"), h("p", null, d.briefing_ai)) : null,
+      d.briefing.map(b => h("div", null, h("h3", null, b.title), h("p", null, b.title === "On your watchlist" ? yours(scored) : b.text)))),
     h("section", null, h("h2", null, "Wildcards"), h("p", { class: "note" }, "The engine's highest scores outside the default watchlist. A high score means it is expected to do better than the typical asset, not that it is sure to rise."),
       wild.length ? table(wild, { why: true }) : h("p", { class: "empty" }, "Nothing outside your list earns a Buy today.")),
     h("section", null, h("h2", null, "Data sources"), h("p", { class: "note" }, "If a source fails, it is listed here and left out. Nothing is filled in with a guess."),
@@ -159,14 +176,14 @@ function yours(scored) {
 }
 
 function table(list, { why = false, targets = false, act = false } = {}) {
-  return h("div", { class: "scroll" }, h("table", null,
-    h("thead", null, h("tr", null, h("th", null, "Asset"), h("th", { class: "l" }, "Call"), h("th", null, "Score"), h("th", null, "Trend"), h("th", null, "Price"), h("th", null, "Day"), !targets && h("th", { class: "opt" }, "Month"), !targets && h("th", { class: "opt" }, "Year"),
-      targets && [h("th", null, "Your target, US$"), h("th", { class: "opt" }, "To target"), h("th", { class: "opt" }, "Odds of touching", h("br"), "it in a year")], why && h("th", { class: "l opt" }, "Why"), act && h("th", null, h("span", null, "")))),
+  return h("div", { class: "scroll" }, h("table", { class: "cards" },
+    h("thead", null, h("tr", null, h("th", null, "Asset"), h("th", { class: "l" }, "Call"), h("th", null, "Score"), h("th", null, "Trend"), h("th", null, "Price"), h("th", null, "Day"), !targets && h("th", { class: "opt mid" }, "Month"), !targets && h("th", { class: "opt low" }, "Year"), h("th", { class: "opt" + (targets ? " mid" : "") }, "Past year"),
+      targets && [h("th", null, "Your target, US$"), h("th", { class: "opt" }, "To target"), h("th", { class: "opt low" }, "Odds of touching", h("br"), "it in a year")], why && h("th", { class: "l opt" }, "Why"), act && h("th", null, h("span", null, "")))),
     h("tbody", null, list.map(a => {
       const p = dollars(a), q = quote(a), tgt = target(a);
       return h("tr", go(a), namecell(a), h("td", { class: "l" }, tag(a.call)), h("td", null, gauge(a.score)), h("td", null, gauge(a.trend)), h("td", null, price(q), a.invert && h("span", { class: "sym" }, " per $")), h("td", null, move(live[a.symbol]?.d1 ?? a.d1)),
-        !targets && h("td", { class: "opt" }, move(a.m1)), !targets && h("td", { class: "opt" }, move(a.y1)),
-        targets && [h("td", null, targetBox(a)), h("td", { class: "opt" }, distance(a)), h("td", { class: "opt" }, !tgt ? "\u2013" : a.vol && !managed(a) ? odds(touchOdds(p, tgt, a.vol)) : "unknowable")],
+        !targets && h("td", { class: "opt mid" }, move(a.m1)), !targets && h("td", { class: "opt low" }, move(a.y1)), h("td", { class: "opt" + (targets ? " mid" : "") }, year(a)),
+        targets && [h("td", null, targetBox(a)), h("td", { class: "opt" }, distance(a)), h("td", { class: "opt low" }, !tgt ? "\u2013" : a.vol && !managed(a) ? odds(touchOdds(p, tgt, a.vol)) : "unknowable")],
         why && h("td", { class: "wrap l opt" }, a.why), act && h("td", null, star(a)));
     }))));
 }
@@ -174,19 +191,20 @@ const big = x => { const [k, w] = x >= 1e15 ? [1e15, " quadrillion"] : x >= 1e12
 const managed = a => (a.blocked || []).some(b => /government/.test(b));
 const odds = x => (x == null ? "n/a" : x < .01 ? "under 1%" : plain(x));
 
-let sort = "score", adding = null;
+let sort = "score", adding = null, more = false;
 pages.watchlist = () => {
   const order = { score: (a, b) => (b.score ?? -1) - (a.score ?? -1), trend: (a, b) => (b.trend ?? -1) - (a.trend ?? -1), target: (a, b) => up(b) - up(a), name: (a, b) => a.name.localeCompare(b.name) };
   const up = a => (target(a) ? target(a) / dollars(a) - 1 : -9);
-  const list = D.signals.assets.filter(mine).sort(order[sort]);
+  const list = D.signals.assets.filter(mine).sort(order[sort]), others = D.signals.assets.filter(a => !mine(a));
   return [h("div", { class: "between" }, h("h1", null, "Watchlist"), h("div", { class: "row" }, seg({ score: "By score", trend: "By trend", target: "By your upside", name: "A to Z" }, sort, k => { sort = k; draw(); }))),
     adder(),
     h("section", { style: { "margin-top": "20px" } }, list.length ? table(list, { targets: true, act: true }) : h("p", { class: "empty" }, "Your watchlist is empty. Add a symbol above."),
       h("p", { class: "note", style: { "margin-top": "10px" } }, "Targets are your own, in US dollars for one unit: one coin, one ounce, one dinar. They never change the engine's score. The odds assume the price simply wanders at its usual volatility, with no view on direction. If your target shows 3%, you are betting that something unusual happens. When a government sets the price, past swings say nothing about the odds, so none are shown.")),
-    h("section", null, h("h2", null, "Everything else the engine follows"), table(D.signals.assets.filter(a => !mine(a)), { act: true }))];
+    h("section", null, h("h2", null, "Everything else the engine follows"), table(more || innerWidth > 640 ? others : others.slice(0, 8), { act: true }),
+      !more && innerWidth <= 640 && others.length > 8 && h("div", { style: { "margin-top": "18px" } }, h("button", { class: "btn", type: "button", onclick: () => { more = true; redraw(); } }, `Show all ${others.length}`)))];
 };
 function adder() {
-  const box = h("div"), out = h("div");
+  const box = h("div", { "data-hero": true }), out = h("div");
   const input = h("input", { name: "sym", placeholder: "Symbol or name", list: "known", autocomplete: "off", "aria-label": "Symbol or name", style: { width: "240px" } });
   const known = h("datalist", { id: "known" }, D.signals.assets.map(a => h("option", { value: a.symbol }, a.name)));
   const submit = e => {
@@ -196,7 +214,7 @@ function adder() {
     if (a) { if (!mine(a)) toggle(a); adding = null; return draw(); }
     adding = q.toUpperCase().replace(/[^A-Z0-9.\-=^]/g, ""); out.replaceChildren(request(adding));
   };
-  box.append(h("form", { class: "row", style: { "margin-top": "16px" }, onsubmit: submit }, input, known, h("button", { class: "btn main" }, "Add asset")), out);
+  box.append(h("form", { class: "row", style: { "margin-top": "22px" }, onsubmit: submit }, input, known, h("button", { class: "btn main" }, "Add asset")), out);
   if (adding) out.append(request(adding));
   return box;
 }
@@ -237,7 +255,7 @@ pages.portfolio = () => {
   };
   const cell = (a, i, label) => (boxes[a.symbol] ||= [])[i] = h("input", { class: "target", inputmode: "decimal", placeholder: i ? "Optional" : "0", "aria-label": `${label}, ${a.name}` });
   const tracked = free.length > 0 && h("section", null, h("h2", null, held.size ? "Tracked, not held" : "Assets you track"), h("p", { class: "note" }, "Everything on your watchlist. Type how many you own, add your average cost if you know it, and save. Use ounces for gold and silver, pounds for copper, and coins or units for the rest."),
-    h("form", { onsubmit: saveAll }, h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Asset"), h("th", { class: "l opt" }, "Call"), h("th", { class: "opt" }, "Price, US$"), h("th", { class: "opt" }, "Your target, US$"), h("th", { class: "opt" }, "To target"), h("th", null, "Quantity"), h("th", null, "Average cost, US$"))),
+    h("form", { onsubmit: saveAll }, h("div", { class: "scroll" }, h("table", { class: "cards track" }, h("thead", null, h("tr", null, h("th", null, "Asset"), h("th", { class: "l opt" }, "Call"), h("th", { class: "opt" }, "Price, US$"), h("th", { class: "opt" }, "Your target, US$"), h("th", { class: "opt" }, "To target"), h("th", null, "Quantity"), h("th", null, "Average cost, US$"))),
       h("tbody", null, free.map(a => h("tr", null, namecell(a), h("td", { class: "l opt" }, tag(a.call)), h("td", { class: "opt" }, priceCell(a)), h("td", { class: "opt" }, targetBox(a)), h("td", { class: "opt" }, distance(a)), h("td", null, cell(a, 0, "Quantity")), h("td", null, cell(a, 1, "Average cost"))))))),
       h("div", { style: { "margin-top": "12px" } }, h("button", { class: "btn main" }, "Save holdings"))));
   /* Hydra is on the same site, so its saved data can be read here */
@@ -286,14 +304,14 @@ pages.portfolio = () => {
       fact("Deepest fall", pct(P.dd), "From peak to trough, same mix, same three years"))),
     P.breaches.length > 0 && h("section", null, h("h2", null, "Limits you are over"), h("ul", { class: "breach" }, P.breaches.map(b => h("li", null, b)))),
     h("section", null, h("h2", null, "Holdings"), h("p", { class: "note" }, `"Rulebook" applies the engine's calls and your limits mechanically. It does not know your taxes, goals or plans. Current model grade: ${title(d.evidence.grade)}.`),
-      h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Asset"), h("th", { class: "opt" }, "Quantity"), h("th", { class: "opt" }, "Cost each, US$"), h("th", { class: "opt" }, "Price, US$"), h("th", null, "Value"), h("th", { class: "opt" }, "Gain"), h("th", null, "Share"), h("th", { class: "l opt" }, "Call"), h("th", { class: "l" }, "Rulebook"), h("th", null, ""))),
+      h("div", { class: "scroll" }, h("table", { class: "cards hold" }, h("thead", null, h("tr", null, h("th", null, "Asset"), h("th", null, "Quantity"), h("th", null, "Cost each, US$"), h("th", { class: "opt low" }, "Price, US$"), h("th", null, "Value"), h("th", { class: "opt" }, "Gain"), h("th", null, "Share"), h("th", { class: "l opt low" }, "Call"), h("th", { class: "l" }, "Rulebook"), h("th", null, ""))),
         h("tbody", null, P.rows.sort((a, b) => b.value - a.value).map(r => {
           const [w, why] = advise(r, P.w[r.sym], rules, x => money(x, 0), r.a && target(r.a));
           const edit = (k, label) => h("input", { class: "target", inputmode: "decimal", "data-k": k + r.id, "aria-label": `${label}, ${r.sym}`, value: (k === "cost" ? r.each : r.qty) ?? "", placeholder: "Add", onchange: e => { const v = e.target.value.trim() ? n0(e.target.value) : null, x = my.holdings.find(y => y.id === r.id); if (k === "qty" ? v > 0 : v == null || v >= 0) { x[k] = v; save(); } redraw(); } });
-          return h("tr", null, r.a ? namecell(r.a) : h("td", null, r.sym), h("td", { class: "opt" }, edit("qty", "Quantity")), h("td", { class: "opt" }, edit("cost", "Average cost")), h("td", { class: "opt" }, price(r.price), !r.live && h("div", { class: "sym" }, "your cost")), h("td", null, money(r.value, 0)),
-            h("td", { class: "opt" }, r.gainPct == null ? "n/a" : move(r.gainPct)), h("td", null, plain(r.w)), h("td", { class: "l opt" }, r.a ? tag(r.a.call) : "\u2013"), h("td", { class: "wrap l" }, h("b", { style: { color: "var(--ink)" } }, w + ". "), why),
+          return h("tr", null, r.a ? namecell(r.a) : h("td", null, r.sym), h("td", null, edit("qty", "Quantity")), h("td", null, edit("cost", "Average cost")), h("td", { class: "opt low" }, price(r.price), !r.live && h("div", { class: "sym" }, "your cost")), h("td", null, money(r.value, 0)),
+            h("td", { class: "opt" }, r.gainPct == null ? "n/a" : move(r.gainPct)), h("td", null, plain(r.w)), h("td", { class: "l opt low" }, r.a ? tag(r.a.call) : "\u2013"), h("td", { class: "wrap l" }, h("b", { style: { color: "var(--ink)" } }, w + ". "), why),
             h("td", null, h("button", { class: "btn small", type: "button", "aria-label": `Delete ${r.sym}`, onclick: () => { my.holdings = my.holdings.filter(x => x.id !== r.id); save(); draw(); } }, "Delete")));
-        }), P.total > P.invested && h("tr", null, h("td", null, "Cash"), h("td", { class: "opt" }), h("td", { class: "opt" }), h("td", { class: "opt" }), h("td", null, money(P.total - P.invested, 0)), h("td", { class: "opt" }), h("td", null, plain(1 - P.invested / P.total)), h("td", { class: "opt" }), h("td"), h("td")))))),
+        }), P.total > P.invested && h("tr", null, h("td", null, "Cash"), h("td", null), h("td", null), h("td", { class: "opt low" }), h("td", null, money(P.total - P.invested, 0)), h("td", { class: "opt" }), h("td", null, plain(1 - P.invested / P.total)), h("td", { class: "opt low" }), h("td"), h("td")))))),
     tracked,
     h("section", { class: "half" }, h("div", null, h("h2", null, "Where your risk comes from"), h("p", { class: "note", style: { margin: "6px 0 12px" } }, "Share of the portfolio's total swings. A small position can carry a big share. Negative means it cushions the rest."), bars(riskRows, { signed: riskRows.some(r => r.value < -.005), color: "var(--s1)" })),
       h("div", null, h("h2", null, "Where your money is"), h("p", { class: "note", style: { margin: "6px 0 12px" } }, "Share of total value by type, including cash."), bars([...Object.entries(P.cls).map(([k, v]) => ({ name: NAMES[k], value: v, text: plain(v) })), ...(my.cash ? [{ name: "Cash", value: my.cash / P.total, text: plain(my.cash / P.total) }] : [])].sort((a, b) => b.value - a.value), { signed: false, max: 1, color: "var(--s1)" }))),
@@ -313,8 +331,8 @@ pages.economy = () => {
   fillSeason(pick);
   return [h("h1", null, clear ? `The economy looks like ${r.labels[r.season].name}` : "The economy is not in a clear season"),
     h("p", { class: "lede" }, "Two questions define the season. Is growth speeding up or slowing down? Is inflation heating up or cooling? The engine keeps odds on all four answers, because the seasons blend into each other."),
-    h("section", { class: "two" }, h("div", null, h("div", { class: "seasons" }, order.map(k => h("div", { class: "season", style: { "--p": Math.max(0, (r.probs[k] - .2) * 75) } }, h("h3", null, r.labels[k].name), h("b", null, plain(r.probs[k])), h("p", null, r.labels[k].about))))),
-      h("div", { class: "panel" }, h("h2", { style: { "margin-bottom": "14px" } }, "The four dials"), bars(["growth", "inflation", "liquidity", "stress"].map(k => ({ name: k.replace(/^./, c => c.toUpperCase()), sub: word(k, r.dials[k] || 0), value: r.dials[k] || 0, text: num(r.dials[k] || 0) })), { max: 2.5, color: "var(--s1)" }),
+    h("section", { class: "two" }, chartmap(r),
+      h("div", null, h("h2", { style: { "margin-bottom": "20px" } }, "The four dials"), bars(["growth", "inflation", "liquidity", "stress"].map(k => ({ name: k.replace(/^./, c => c.toUpperCase()), sub: word(k, r.dials[k] || 0), value: r.dials[k] || 0, text: num(r.dials[k] || 0) })), { max: 2.5, color: "var(--s1)" }),
         h("p", { class: "note", style: { "margin-top": "12px" } }, "Zero is normal for the past ten years. One is unusual. Two is rare."))),
     h("section", null, h("h2", null, "Growth and inflation, past six years"), lines({ dates: r.history.dates, label: "Growth and inflation dials over six years", zero: true, fmt: v => num(v), refs: [{ name: "Normal", value: 0 }], series: [{ name: "Growth", color: "var(--s1)", values: r.history.growth }, { name: "Inflation", color: "var(--s2)", values: r.history.inflation }] })),
     h("section", null, h("h2", null, "Liquidity and stress, past six years"), lines({ dates: r.history.dates, label: "Liquidity and stress dials over six years", zero: true, fmt: v => num(v), refs: [{ name: "Normal", value: 0 }], series: [{ name: "Liquidity", color: "var(--s1)", values: r.history.liquidity }, { name: "Stress", color: "var(--s2)", values: r.history.stress }] })),
@@ -322,17 +340,62 @@ pages.economy = () => {
     h("section", null, h("h2", null, "What came next in each season"), h("p", { class: "note" }, "Average result over the month after each reading, across all the history available. This is history, not a forecast. The season factor currently has " + (R.factors.find(f => f.key === "season_fit")?.state === "retired" ? "no vote in the scores, because it failed its test." : "a vote in the scores.")), box)];
 };
 
+/** Growth left to right, inflation bottom to top, and the path the economy has taken over the past year. */
+function chartmap(r) {
+  const small = innerWidth < 700, W = small ? 400 : 760, H = small ? 400 : 480, tail = k => r.history[k].slice(-26).filter(v => v != null).map(Math.abs), R = Math.min(3, Math.max(2.1, 1.12 * Math.max(...tail("growth"), ...tail("inflation")))), X = v => W / 2 + Math.max(-R, Math.min(R, v)) / R * (W / 2 - 14), Y = v => H / 2 - Math.max(-R, Math.min(R, v)) / R * (H / 2 - 14);
+  const n = r.history.dates.length, path = [];
+  for (let i = Math.max(0, n - 26); i < n; i++) if (r.history.growth[i] != null && r.history.inflation[i] != null) path.push([r.history.growth[i], r.history.inflation[i]]);
+  if (r.dials.growth != null && r.dials.inflation != null) path.push([r.dials.growth, r.dials.inflation]);
+  const spots = { stagflation: [0, 0], reflation: [1, 0], slowdown: [0, 1], goldilocks: [1, 1] }, [gx, gy] = path.at(-1) || [0, 0], first = path[0];
+  const corner = (k, [cx, cy]) => { const x = cx ? W - 20 : 20, a = cx ? "end" : "start", y = cy ? H - 62 : 32; return s("g", null,
+    s("rect", { x: cx * W / 2, y: cy * H / 2, width: W / 2, height: H / 2, fill: "var(--s1)", "fill-opacity": Math.max(.02, (r.probs[k] - .12) * .42) }),
+    s("text", { class: "name", x, y, "text-anchor": a }, r.labels[k].name), s("text", { class: "big", x, y: y + 32, "text-anchor": a }, plain(r.probs[k])),
+    !small && s("text", { class: "quiet", x, y: y + 52, "text-anchor": a }, r.labels[k].about)); };
+  return h("div", { class: "field" }, s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Where the economy sits between four seasons: " + Object.keys(spots).map(k => `${r.labels[k].name} ${plain(r.probs[k])}`).join(", ") },
+    Object.entries(spots).map(([k, v]) => corner(k, v)),
+    [1, 2].map(v => s("ellipse", { cx: W / 2, cy: H / 2, rx: X(v) - W / 2, ry: H / 2 - Y(v), fill: "none", stroke: "var(--faint)", "stroke-opacity": .45, "stroke-width": 1 })),
+    s("line", { x1: 0, x2: W, y1: H / 2, y2: H / 2, stroke: "var(--faint)", "stroke-opacity": .6 }), s("line", { x1: W / 2, x2: W / 2, y1: 0, y2: H, stroke: "var(--faint)", "stroke-opacity": .6 }),
+    path.slice(1).map((p, i) => s("line", { x1: X(path[i][0]), y1: Y(path[i][1]), x2: X(p[0]), y2: Y(p[1]), stroke: "var(--s2)", "stroke-width": 1.2 + 2 * (i / path.length), "stroke-opacity": .18 + .8 * (i / path.length), "stroke-linecap": "round", class: "wash" })),
+    first && s("g", { class: "wash" }, s("circle", { cx: X(first[0]), cy: Y(first[1]), r: 4, fill: "var(--page)", stroke: "var(--s2)", "stroke-width": 2 }), s("text", { class: "quiet lift", x: X(first[0]) + 9, y: Y(first[1]) - 7 }, "A year ago")),
+    s("circle", { class: "beat", cx: X(gx), cy: Y(gy), r: 9, fill: "none", stroke: "var(--s2)", "stroke-width": 1.5 }),
+    s("circle", { cx: X(gx), cy: Y(gy), r: 8, fill: "var(--s2)", stroke: "var(--page)", "stroke-width": 3 }), s("text", { class: "name lift", x: X(gx) + 15, y: Y(gy) + 21 }, "Now")),
+    h("p", { class: "note", style: { "margin-top": "10px" } }, "Right means growth is speeding up. Up means inflation is heating up. The rings mark unusual and rare readings."));
+}
+
+/** The driver drops in the middle. The closer an asset sits, the more tightly it moves with it. */
+function ripplefield(x) {
+  const small = innerWidth < 700, W = small ? 400 : Math.min(1180, innerWidth - 64), H = small ? 520 : 600, cx = W / 2, cy = H / 2, RX = small ? 172 : W / 2 - 120, RY = small ? 232 : 270;
+  const side = (l, dir) => l.slice(0, small ? 7 : 10).map((k, i) => { const step = small ? 21 : 16, t = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * step * Math.PI / 180, d = (1 - Math.abs(k.corr)) / .9; return { ...k, dir, i, x: cx + dir * Math.cos(t) * RX * d, y: cy + Math.sin(t) * RY * d }; });
+  const nodes = [...side(x.links.filter(l => l.corr > 0), 1), ...side(x.links.filter(l => l.corr < 0), -1)];
+  // beside the dot if it fits, otherwise underneath it and kept inside the frame
+  const place = (n, name) => { const off = 10 + Math.abs(n.corr) * 8, wide = name.length * 7.4, fits = n.dir > 0 ? n.x + off + wide < W : n.x - off - wide > 0;
+    return fits ? s("text", { x: n.x + n.dir * off, y: n.y + 5, "text-anchor": n.dir > 0 ? "start" : "end" }, name) : s("text", { x: Math.max(wide / 2 + 2, Math.min(W - wide / 2 - 2, n.x)), y: n.y + 23, "text-anchor": "middle" }, name); };
+  return h("div", { class: "field" }, s("svg", { viewBox: `0 0 ${W} ${H}`, role: "group", "aria-label": `Assets that move with or against ${low(x.label)}` },
+    [.75, .5, .25].map((c, i) => { const d = (1 - c) / .9; return s("g", null, s("ellipse", { class: "ring", cx, cy, rx: RX * d, ry: RY * d, fill: "none", stroke: "var(--s1)", "stroke-opacity": .5 - i * .13, style: { "--i": i, "transform-origin": `${cx}px ${cy}px` } }), s("text", { class: "quiet", x: cx, y: cy - RY * d - 6, "text-anchor": "middle" }, c.toFixed(2))); }),
+    !small && [s("text", { class: "quiet", x: W - 4, y: 18, "text-anchor": "end" }, "Moves with it"), s("text", { class: "quiet", x: 4, y: 18 }, "Moves against it")],
+    nodes.map(n => { const a = find(n.asset), c = n.dir > 0 ? "var(--for)" : "var(--against)", name = a?.name || n.asset, g = s("g", { class: "node", tabindex: 0, role: "button", style: { "--i": n.i }, "aria-label": `${name}, correlation ${num(n.corr, 2)}${n.stable ? "" : ", new or unstable link"}` },
+      s("line", { x1: cx, y1: cy, x2: n.x, y2: n.y, stroke: c, "stroke-opacity": .12 + Math.abs(n.corr) * .5, "stroke-width": 1 + Math.abs(n.corr) * 2, "stroke-dasharray": n.stable ? null : "3 5" }),
+      s("circle", { cx: n.x, cy: n.y, r: 5 + Math.abs(n.corr) * 8, fill: n.stable ? c : "var(--page)", stroke: n.stable ? "var(--page)" : c, "stroke-width": 2 }),
+      place(n, name));
+      g.addEventListener("click", () => open(n.asset)); g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(n.asset); } });
+      g.addEventListener("pointermove", e => hint(e.clientX, e.clientY, h("div", null, h("b", null, name)), h("div", null, `Last five years ${num(n.corr, 2)}. The five before that ${n.before == null ? "unknown" : num(n.before, 2)}.`))); g.addEventListener("pointerleave", unhint);
+      return g; }),
+    s("circle", { cx, cy, r: small ? 34 : 46, fill: "var(--ink)" }), x.label.split(" ").length > 1 && x.label.length > 9 ? x.label.split(/ (?=\S+$)/).map((t, i) => s("text", { x: cx, y: cy - 3 + i * 17, "text-anchor": "middle", style: { fill: "var(--page)", "font-size": small ? "12.5px" : "14.5px", "font-weight": 580 } }, t)) : s("text", { x: cx, y: cy + 6, "text-anchor": "middle", style: { fill: "var(--page)", "font-size": small ? "15px" : "17px", "font-weight": 580 } }, x.label)),
+    h("p", { class: "note", style: { "margin-top": "14px" } }, "Closer to the center means a tighter link. Solid dots held up over the five years before too. Hollow dots are new or unstable links, so do not lean on them."));
+}
+
 let driver = "oil";
 pages.ripples = () => {
   const R = D.research, rp = R.ripple, x = rp[driver] || rp[driver = Object.keys(rp)[0]], L = R.lab;
-  const sel = h("select", { "aria-label": "Driver", onchange: e => { driver = e.target.value; draw(); } }, Object.entries(rp).map(([k, v]) => h("option", { value: k, selected: k === driver }, v.label)));
+  const sel = h("select", { "aria-label": "Driver", onchange: e => { driver = e.target.value; draw(true); } }, Object.entries(rp).map(([k, v]) => h("option", { value: k, selected: k === driver }, v.label)));
   const upd = x.links.filter(l => l.corr > 0).slice(0, 10), dn = x.links.filter(l => l.corr < 0).slice(0, 10);
   const rows = l => bars(l.map(k => ({ name: find(k.asset)?.name || k.asset, sub: k.stable ? null : "New or unstable link", value: k.corr, text: num(k.corr, 2), onclick: () => open(k.asset), tip: `Last five years ${k.corr.toFixed(2)}, the five before that ${k.before == null ? "unknown" : k.before.toFixed(2)}` })), { max: 1, signed: false, color: l === upd ? "var(--for)" : "var(--against)" });
   const now = Math.abs(x.now) >= 1.25 ? `It is making an unusual move right now: ${Math.abs(x.now).toFixed(1)} standard deviations ${x.now > 0 ? "up" : "down"} over the past month.` : "Its move over the past month is within the normal range.";
   return [h("h1", null, "When one thing moves, what else does?"),
-    h("div", { class: "row", style: { "margin-top": "16px" } }, h("label", null, "Driver", sel)), h("p", { class: "lede" }, now),
-    h("section", { class: "half", style: { "margin-top": "22px" } }, h("div", null, h("h2", { style: { "margin-bottom": "12px" } }, `Moves with ${low(x.label)}`), upd.length ? rows(upd) : h("p", { class: "note" }, "Nothing.")), h("div", null, h("h2", { style: { "margin-bottom": "12px" } }, `Moves against ${low(x.label)}`), dn.length ? rows(dn) : h("p", { class: "note" }, "Nothing."))),
-    h("p", { class: "note", style: { "margin-top": "14px" } }, "Bars show correlation of one-month moves over five years, from 0 to 1. \"New or unstable\" means the link was weak or pointed the other way in the five years before, so do not lean on it."),
+    h("div", { class: "row", "data-hero": true, style: { "margin-top": "22px", "align-items": "end" } }, h("label", null, "Driver", sel)), h("p", { class: "lede" }, now),
+    ripplefield(x),
+    h("section", { class: "half" }, h("div", null, h("h2", { style: { "margin-bottom": "12px" } }, `Moves with ${low(x.label)}`), upd.length ? rows(upd) : h("p", { class: "note" }, "Nothing.")), h("div", null, h("h2", { style: { "margin-bottom": "12px" } }, `Moves against ${low(x.label)}`), dn.length ? rows(dn) : h("p", { class: "note" }, "Nothing."))),
+    h("p", { class: "note", style: { "margin-top": "14px" } }, "Bars show correlation of one-month moves over five years, from 0 to 1. A new or unstable link means the link was weak or pointed the other way in the five years before, so do not lean on it."),
     h("section", null, h("h2", null, "What moves next?"), h("p", { class: "lede", style: { "margin-top": "4px" } }, `Moving together helps you hedge. Moving afterward is what you could trade, and it is far rarer. The lab wrote ${L.tested.toLocaleString()} hypotheses of the form "when X jumps, Y does better over the next month or quarter" and tested each on history up to ${L.split ? day(L.split) : "the split date"}. ${L.survived_first} survived after allowing for that many tries, and ${L.confirmed} held up on the years since.`),
       L.findings.length ? h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Hypothesis"), h("th", { class: "l" }, "Verdict"), h("th", null, "Effect then"), h("th", null, "Effect since"), h("th", { class: "opt" }, "Episodes"), h("th", null, "Triggered now"))),
         h("tbody", null, L.findings.map(f => h("tr", null, h("td", { class: "wrap" }, `When ${low(f.label)} ${f.word}, ${find(f.asset)?.name || f.asset} does ${f.effect > 0 ? "better" : "worse"} over the next ${f.horizon === 21 ? "month" : "quarter"}`), h("td", { class: "l" }, h("span", { class: "call " + (f.confirmed ? "for" : "") }, f.confirmed ? "Confirmed" : "Failed later")), h("td", null, f.effect.toFixed(2) + "\u03c3"), h("td", null, f.effect2.toFixed(2) + "\u03c3"), h("td", { class: "opt" }, `${f.n} + ${f.n2}`), h("td", null, f.live ? "Yes" : "No"))))))
@@ -344,13 +407,13 @@ pages.pairs = () => {
   const p = D.research.pairs, st = { normal: "Normal", stretched: "Stretched", broken: "Link broken" };
   return [h("h1", null, "Ten pairs that are not the same bet"), h("p", { class: "lede" }, `The engine tested ${p.tested} related pairs. In each one chosen, the two prices have been tied together for two years. When the gap between them stretches past 2 standard deviations, one side is unusually cheap against the other. The chosen pairs barely move together: their average correlation is ${p.avg_corr?.toFixed(2)}.`),
     h("section", null, h("div", { class: "verdict" }, h("h2", null, p.record.sharpe >= .3 ? "This method has a positive record" : "Do not trade this blindly"), h("p", null, p.record.verdict))),
-    h("section", null, p.pairs.length ? h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Pair"), h("th", { class: "l" }, "Status"), h("th", null, "Gap now"), h("th", { class: "l" }, "Cheap side"), h("th", { class: "opt" }, "Usually closes half in"), h("th", null, "Gap over two years"))),
-      h("tbody", null, p.pairs.map(x => h("tr", null, h("td", null, `${x.names[0]} and ${x.names[1]}`), h("td", { class: "l" }, h("span", { class: "call " + (x.status === "stretched" ? "for" : x.status === "broken" ? "against" : "") }, st[x.status])), h("td", null, num(x.z) + "\u03c3"), h("td", { class: "l" }, x.status === "stretched" ? find(x.cheap)?.name : "\u2013"), h("td", { class: "opt" }, `${x.half_life.toFixed(0)} trading days`), h("td", null, spark(x.spread))))))) : h("p", { class: "empty" }, "No pair passes the test today.")),
+    h("section", null, p.pairs.length ? h("div", { class: "scroll" }, h("table", { class: "cards pairs" }, h("thead", null, h("tr", null, h("th", null, "Pair"), h("th", { class: "l" }, "Status"), h("th", null, "Gap now"), h("th", { class: "l" }, "Cheap side"), h("th", { class: "opt low" }, "Usually closes half in"), h("th", null, "Gap over two years"))),
+      h("tbody", null, p.pairs.map(x => h("tr", null, h("td", null, `${x.names[0]} and ${x.names[1]}`), h("td", { class: "l" }, h("span", { class: "call " + (x.status === "stretched" ? "for" : x.status === "broken" ? "against" : "") }, st[x.status])), h("td", null, num(x.z) + "\u03c3"), h("td", { class: "l" }, x.status === "stretched" ? find(x.cheap)?.name : "\u2013"), h("td", { class: "opt low" }, `${x.half_life.toFixed(0)} trading days`), h("td", null, spark(x.spread))))))) : h("p", { class: "empty" }, "No pair passes the test today.")),
     p.curve && h("section", null, h("h2", null, "How the method would have done"), h("p", { class: "note" }, "Pairs were re-chosen every six months using only the two years before, then traded with costs. $1 at the start."), lines({ dates: p.curve.dates, label: "Growth of one dollar in the pairs method", fmt: v => "$" + v.toFixed(2), refs: [{ name: "Break-even", value: 1 }], series: [{ name: "Pairs", color: "var(--s1)", values: p.curve.pairs }] }))];
 };
 function spark(v) {
   const W = 150, H = 34, m = 3.2, X = i => i / (v.length - 1) * (W - 8) + 2, Y = z => H / 2 - Math.max(-m, Math.min(m, z)) / m * (H / 2 - 3);
-  return s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Gap history" }, s("line", { x1: 0, x2: W, y1: H / 2, y2: H / 2, stroke: "var(--line)" }), s("path", { d: v.map((z, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(z).toFixed(1)}`).join(""), fill: "none", stroke: "var(--s1)", "stroke-width": 1.6 }), s("circle", { cx: X(v.length - 1), cy: Y(v.at(-1)), r: 3, fill: "var(--s1)" }));
+  return s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Gap history" }, s("line", { x1: 0, x2: W, y1: H / 2, y2: H / 2, stroke: "var(--line)" }), s("path", { d: v.map((z, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(z).toFixed(1)}`).join(""), fill: "none", stroke: "var(--s1)", "stroke-width": 1.7, "stroke-linejoin": "round" }), s("circle", { cx: X(v.length - 1), cy: Y(v.at(-1)), r: 3, fill: "var(--s1)" }));
 }
 
 pages.proof = () => {
@@ -381,7 +444,10 @@ pages.proof = () => {
 const chk = (ok, t) => h("li", null, h("b", { class: ok ? "up" : "down" }, ok ? "Yes" : "Not yet"), h("span", null, t));
 
 /* ---------- one asset, in depth ---------- */
+let sheetFor = null;
 function open(sym) {
+  sheetFor = sym;
+  unhint();
   const a = find(sym), box = $("#sheet"), t = a.ta || {}, scored = a.call !== "NOT SCORED", news = D.signals.headlines?.[sym] || [];
   const F = D.research.factors, push = [...a.pro, ...a.con].sort((x, y) => y.push - x.push);
   const lab = { real_yield: "Real yields", breakeven: "Inflation expectations", dollar: "US dollar", credit: "Credit spreads", oil: "Oil", stocks: "Stocks", vix: "VIX" };
@@ -389,10 +455,10 @@ function open(sym) {
   const rsi = t.rsi == null ? null : t.rsi > 70 ? "Overbought territory" : t.rsi < 30 ? "Oversold territory" : "Neutral";
   const tgt = target(a), p0 = dollars(a), near = tgt && !a.invert && tgt / p0 < 2 && tgt / p0 > .5;       // a far target would flatten the chart
   const cap = live[sym]?.cap, implied = tgt && cap > 0 ? cap * tgt / p0 : null;
-  box.replaceChildren(h("div", { class: "in" }, h("button", { class: "btn small close", type: "button", onclick: () => box.close() }, "Close"),
-    h("h1", null, a.name), h("p", { class: "note" }, `${a.symbol}, ${NAMES[a.cls].toLowerCase()}${a.invert ? ", quoted per US dollar" : ""}`),
-    h("div", { class: "row", style: { margin: "14px 0" } }, tag(a.call), h("b", { style: { "font-size": "22px" } }, price(quote(a))), move(live[sym]?.d1 ?? a.d1), star(a)),
-    h("p", null, a.why),
+  box.replaceChildren(h("button", { class: "btn small close", type: "button", onclick: () => box.close() }, "Close"),
+    h("div", { class: "cap" + (a.score != null && a.score < 50 ? " low" : "") }, h("h1", null, a.name), h("p", { class: "note" }, `${a.symbol}, ${NAMES[a.cls].toLowerCase()}${a.invert ? ", quoted per US dollar" : ""}`),
+      h("div", { class: "row" }, h("span", { class: "now" }, price(quote(a))), move(live[sym]?.d1 ?? a.d1), tag(a.call), star(a))),
+    h("div", { class: "in enter" }, h("p", null, a.why),
     a.hist && h("section", null, lines({ narrow: true, height: 230, dates: a.hist.dates, label: `${a.name} price over one year`, refs: near ? [{ name: `Your target ${price(tgt)}`, value: tgt }] : [], series: [{ name: a.name, color: "var(--s1)", values: a.hist.px }] })),
     scored && h("section", null, h("dl", { class: "facts" }, fact("Opportunity score", a.score.toFixed(0), "50 is typical"), fact("Trend score", a.trend?.toFixed(0) ?? "n/a", a.trend >= 60 ? "Rising" : a.trend <= 40 ? "Falling" : "Sideways"),
       a.odds && fact("Rose next month", plain(a.odds.up), `For past scores like this. All assets: ${plain(D.signals.calibration[0]?.base_up)}`), a.odds && fact("Beat the typical asset", plain(a.odds.beat), "For past scores like this. A coin flip is 50%"),
@@ -413,23 +479,65 @@ function open(sym) {
 
 /* ---------- frame ---------- */
 const here = () => (PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "today");
-function draw() {
+const stage = $("#stage"), hero = $("#hero"), plot = $("#plot"), body = $("#body"), root = $("#main");
+const scene = start($("#sea"), stage);
+let settled = 0;
+function draw(fresh = false) {
   const k = here();
   $("#nav").replaceChildren(...Object.entries(PAGES).map(([a, b]) => h("a", { href: "#" + a, "aria-current": a === k ? "page" : null }, b)));
+  const tab = $("#nav [aria-current]"), strip = $("#nav"); strip.scrollLeft = tab.offsetLeft - strip.clientWidth / 2 + tab.offsetWidth / 2;
   document.title = `${PAGES[k]}, Horizon Synergy`;
-  $("#main").replaceChildren(...pages[k]().flat().filter(Boolean));
+  const rest = pages[k]().flat().filter(Boolean), head = [];
+  while (rest.length && (rest[0].matches("h1,.lede,.seg,[data-hero]") || rest[0].querySelector(":scope>h1"))) head.push(rest.shift());
+  hero.className = k === "today" ? "split" : "";
+  hero.replaceChildren(...head); body.replaceChildren(...rest); caption(body);
+  if (fresh) { root.classList.remove("enter"); void root.offsetWidth; root.classList.add("enter"); clearTimeout(settled); settled = setTimeout(() => root.classList.remove("enter"), 2600); }
+  layout();
 }
+/** On a phone, table rows become cards, and each figure needs its column's name beside it. */
+function caption(where) {
+  where.querySelectorAll("table.cards").forEach(t => {
+    const names = [...t.querySelectorAll("th")].map(x => [...x.childNodes].map(n => n.textContent).join(" ").replace(/\s+/g, " ").trim());
+    t.querySelectorAll("tbody tr").forEach(r => [...r.children].forEach((c, i) => { if (names[i]) c.dataset.l = names[i]; if (c.textContent === "\u2013" && /target|touching/.test(names[i])) c.classList.add("none"); }));
+  });
+}
+/** Put the waterline just under the words, or through the middle of the chart on the Today page. */
+function layout() {
+  if (!D.signals) return;
+  const k = here(), W = stage.clientWidth, small = W < 700, end = hero.offsetTop + hero.offsetHeight, w = weather(), at = Object.keys(PAGES).indexOf(k);
+  let H, line;
+  if (k === "today") {
+    H = Math.max(Math.min(innerHeight, 1080), end + (small ? 500 : 560)); line = end + (H - end - 46) * .5;
+    const c = horizon(stars, W, H, end + 26, line, H - (W < 1240 ? 80 : 58));
+    plot.replaceChildren(c.count ? c.svg : ""); scene.lights(c.lights);
+  } else {
+    // on narrow screens the sun would sit behind the words, so the sea starts lower
+    line = end + (W < 1080 ? Math.max(0, w.sunY) * 700 + 58 : 30); H = line + (small ? 78 : 92); plot.replaceChildren(); scene.lights([]); }
+  stage.style.height = H + "px"; stage.style.setProperty("--at", (line / H * 100).toFixed(2) + "%");
+  scene.set({ line: line / H, sunY: w.sunY, chop: w.chop, haze: w.haze, sunX: small ? .30 : .20 + at * .026, night: document.documentElement.dataset.theme === "dark" ? 1 : 0 });
+  bar();
+}
+const bar = () => $(".top").classList.toggle("solid", scrollY > stage.offsetHeight - 96);
+addEventListener("scroll", bar, { passive: true });
+let wide = innerWidth, late = 0;
+addEventListener("resize", () => { clearTimeout(late); late = setTimeout(() => { if (!D.signals) return; if (Math.abs(innerWidth - wide) > 1 && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) { wide = innerWidth; draw(); if ($("#sheet").open && sheetFor) { const y = $("#sheet").scrollTop; open(sheetFor); $("#sheet").scrollTop = y; } } else layout(); }, 120); });
+new ResizeObserver(() => { if (here() !== "today") layout(); }).observe(hero);
 /** New prices must not wipe a form that is being filled in. */
 function refresh() {
   if (/^(INPUT|SELECT)$/.test(document.activeElement?.tagName) || $("#sheet").open || adding) return;
   if (["today", "watchlist", "portfolio"].includes(here())) { const y = scrollY; draw(); scrollTo(0, y); }
 }
-function theme(t) { document.documentElement.dataset.theme = t; $("#theme").textContent = t === "dark" ? "Light" : "Dark"; }
+function theme(t) { document.documentElement.dataset.theme = t; $("#theme").textContent = t === "dark" ? "Day" : "Night"; $("meta[name=theme-color]").content = t === "dark" ? "#050f1a" : "#0a2036"; scene.set({ night: t === "dark" ? 1 : 0 }); }
 theme(my.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
-$("#theme").addEventListener("click", () => { my.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; save(); theme(my.theme); if (D.signals) draw(); });
+$("#theme").addEventListener("click", () => { my.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; save(); theme(my.theme); });
+const motion = $("#motion"), tell = () => { motion.textContent = scene.playing ? "Pause motion" : "Play motion"; motion.hidden = !scene.ok; };
+motion.addEventListener("click", () => { my.still = scene.playing; save(); scene.play(!scene.playing); });
+$("#sea")?.addEventListener("playing", tell);
+if (my.still) scene.play(false);
+tell();
 $("#sheet").addEventListener("click", e => { if (e.target === $("#sheet")) $("#sheet").close(); });
 $("#sheet").addEventListener("close", () => { unhint(); draw(); });
-addEventListener("hashchange", () => { if (D.signals) { draw(); scrollTo(0, 0); $("#main").focus({ preventScroll: true }); } });
+addEventListener("hashchange", () => { if (D.signals) { unhint(); scrollTo(0, 0); draw(true); root.focus({ preventScroll: true }); } });
 addEventListener("scroll", unhint, { passive: true });
 
 const [a, b, c] = await Promise.all([grab("signals"), grab("research"), grab("returns")]);
@@ -438,9 +546,9 @@ if (a && b && c) {
   const old = (Date.now() - new Date(a.generated)) / 36e5;
   $("#status").textContent = `Prices to ${day(a.asof)}. ${old > 96 ? "The engine has not run for " + Math.round(old / 24) + " days. Check the Actions tab on GitHub." : ""}`;
   $("#foot").replaceChildren(h("p", null, "Research output, not financial advice. Scores describe past patterns and can be wrong. Prices are free feeds and may be delayed. "), h("p", { style: { "margin-top": "6px" } }, "Data: Yahoo Finance, FRED, CFTC, New York Fed, Wikimedia, Coin Metrics, CoinGecko, DEX Screener, Google News, Alternative.me, and the Geopolitical Risk Index by Caldara and Iacoviello. ", h("a", { href: `https://github.com/${REPO}` }, "Code and method on GitHub")));
-  draw(); crypto(); tokens(); quotes();
+  draw(true); crypto(); tokens(); quotes();
   setInterval(crypto, 6e4); setInterval(tokens, 6e4); setInterval(quotes, 6e5);
 } else {
   $("#status").textContent = "";
-  $("#main").replaceChildren(h("h1", null, "No results yet"), h("p", { class: "empty" }, "The engine publishes its first results a few minutes after it runs. On GitHub, open the Actions tab, choose Run engine and press Run workflow. Then reload this page."));
+  hero.replaceChildren(h("h1", null, "No results yet"), h("p", { class: "lede" }, "The engine publishes its first results a few minutes after it runs. On GitHub, open the Actions tab, choose Run engine and press Run workflow. Then reload this page."));
 }

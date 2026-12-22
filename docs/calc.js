@@ -51,15 +51,15 @@ export function portfolio(holdings, cash, assets, usdPrice, returns, rules) {
   });
   const cls = {};
   rows.forEach(r => { const k = r.a?.cls || "other"; cls[k] = (cls[k] || 0) + r.w; });
-  const vol = Math.sqrt(variance * 52), L = rules.limits, pct = x => `${(x * 100).toFixed(0)}%`, breaches = [];
+  const vol = Math.sqrt(variance * 52), L = rules.limits, pct = (x, cap) => `${(x * 100).toFixed(cap && Math.round(x * 100) === Math.round(cap * 100) ? 1 : 0)}%`, breaches = [];
   Object.entries(w).forEach(([s, x]) => {
-    if (x > L.max_position + 1e-9) breaches.push(`${by[s]?.name || s} is ${pct(x)} of the portfolio. The limit for one asset is ${pct(L.max_position)}.`);
+    if (x > L.max_position + 1e-9) breaches.push(`${by[s]?.name || s} is ${pct(x, L.max_position)} of the portfolio. The limit for one asset is ${pct(L.max_position)}.`);
   });
   Object.entries(cls).forEach(([k, x]) => {
     const cap = k === "crypto" ? L.max_crypto : L.max_class;
-    if (x > cap + 1e-9) breaches.push(`${NAMES[k] || k} adds up to ${pct(x)}. The limit is ${pct(cap)}.`);
+    if (x > cap + 1e-9) breaches.push(`${NAMES[k] || k} adds up to ${pct(x, cap)}. The limit is ${pct(cap)}.`);
   });
-  if (vol > L.target_vol + 1e-9) breaches.push(`Expected swings are ${pct(vol)} a year. The target is ${pct(L.target_vol)}.`);
+  if (vol > L.target_vol + 1e-9) breaches.push(`Expected swings are ${pct(vol, L.target_vol)} a year. The target is ${pct(L.target_vol)}.`);
   const cost = rows.reduce((s, r) => s + (r.cost || 0), 0), gain = rows.reduce((s, r) => s + (r.gain || 0), 0);
   return { rows, total, invested, cost, gain, w, cls, vol, risk, short, blind, dd, worst4, breaches, weeks: T };
 }

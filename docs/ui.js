@@ -52,7 +52,7 @@ const ticks = (lo, hi, n = 4) => {
 
 /** Line chart. series: [{name, color, values}], one shared scale, crosshair on hover or touch. */
 export function lines({ dates, series, fmt = price, height = 270, label, refs = [], zero = false, narrow = false }) {
-  const W = innerWidth < 700 ? 400 : narrow ? 590 : 1180, H = height, L = 6, R = 62, T = 10, B = 26;
+  const W = innerWidth < 700 ? 400 : narrow ? 660 : innerWidth <= 1080 ? innerWidth - 64 : 1180, H = height, L = 6, R = 62, T = 10, B = 26;
   const all = series.flatMap(x => x.values).concat(refs.map(r => r.value)).filter(v => v != null && isFinite(v));
   if (all.length < 2) return h("p", { class: "note" }, "Not enough history to draw this yet.");
   let lo = Math.min(...all), hi = Math.max(...all);
@@ -60,7 +60,10 @@ export function lines({ dates, series, fmt = price, height = 270, label, refs = 
   const pad = (hi - lo || Math.abs(hi) || 1) * .06; lo -= pad; hi += pad;
   const n = dates.length, X = i => L + i / Math.max(n - 1, 1) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
   const path = v => { let d = "", on = false; v.forEach((y, i) => { if (y == null) { on = false; return; } d += `${on ? "L" : "M"}${X(i).toFixed(1)} ${Y(y).toFixed(1)}`; on = true; }); return d; };
-  const grid = ticks(lo, hi).map(v => [s("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: "var(--line)" }), s("text", { x: W - R + 8, y: Y(v) + 4 }, fmt(v))]);
+  // the wash under a single line stops at the reference line if there is one, otherwise at the floor
+  const floor = refs.length === 1 && refs[0].value > lo && refs[0].value < hi && !refs[0].name.startsWith("Your") ? Y(refs[0].value) : H - B;
+  const under = v => { const k = v.map((y, i) => (y == null ? null : i)).filter(i => i != null); return k.length < 2 ? "" : `M${X(k[0]).toFixed(1)} ${floor}` + k.map(i => `L${X(i).toFixed(1)} ${Y(v[i]).toFixed(1)}`).join("") + `L${X(k.at(-1)).toFixed(1)} ${floor}Z`; };
+  const grid = ticks(lo, hi).map(v => [s("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: "var(--hair)" }), s("text", { x: W - R + 8, y: Y(v) + 4 }, fmt(v))]);
   const years = [];
   const span = (new Date(dates[n - 1]) - new Date(dates[0])) / 864e5;
   let last = "", lx = -99;
@@ -73,7 +76,8 @@ export function lines({ dates, series, fmt = price, height = 270, label, refs = 
   const dots = series.map(x => s("circle", { r: 4.5, fill: x.color, stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" }));
   const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label }, grid, years,
     refs.map(r => s("g", null, s("line", { x1: L, x2: W - R, y1: Y(r.value), y2: Y(r.value), stroke: "var(--soft)", "stroke-width": 1.5, "stroke-dasharray": "6 4" }), null)),
-    cross, series.map(x => s("path", { d: path(x.values), fill: "none", stroke: x.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" })), refs.map(r => s("text", { class: "halo", x: L + 4, y: Y(r.value) - 6 }, r.name)), dots);
+    cross, series.length === 1 && s("path", { class: "wash", d: under(series[0].values), fill: series[0].color, "fill-opacity": .09 }),
+    series.map(x => s("path", { class: "ln", pathLength: 1, d: path(x.values), fill: "none", stroke: x.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" })), refs.map(r => s("text", { class: "halo", x: L + 4, y: Y(r.value) - 6 }, r.name)), dots);
   const move = ev => {
     const b = svg.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.round(((ev.clientX - b.left) / b.width * W - L) / (W - L - R) * (n - 1))));
     cross.setAttribute("x1", X(i)); cross.setAttribute("x2", X(i)); cross.setAttribute("visibility", "visible");
@@ -91,8 +95,17 @@ export function bars(rows, { signed = true, max, color } = {}) {
   return h("div", { class: "bars" }, rows.map(r => {
     const k = Math.min(Math.abs(r.value) / top, 1) * (signed ? 50 : 100), c = color || (r.value >= 0 ? "var(--for)" : "var(--against)");
     const st = { width: k + "%", background: c, left: signed ? (r.value >= 0 ? "50%" : 50 - k + "%") : "0" };
-    const t = h("div", { class: `t ${signed ? "mid" : "zero"}` }, h("b", { style: st }));
+    const t = h("div", { class: `t ${signed ? "mid" : "zero"}` }, h("b", { class: signed && r.value < 0 ? "neg" : null, style: st }));
     if (r.tip) { t.addEventListener("pointermove", e => hint(e.clientX, e.clientY, r.tip)); t.addEventListener("pointerleave", unhint); }
     return [h("div", { class: "n" }, r.onclick ? h("button", { class: "link", type: "button", onclick: r.onclick }, r.name) : r.name, r.sub && h("em", null, r.sub)), t, h("div", { class: "v" }, r.text)];
   }));
+}
+
+/** A small price line for table rows and tooltips. */
+export function trace(v, { w = 108, h: H = 30, color, label = "Price over the past year" } = {}) {
+  const k = (v || []).filter(x => x != null);
+  if (k.length < 8) return null;
+  const lo = Math.min(...k), hi = Math.max(...k), X = i => 2 + i / (k.length - 1) * (w - 7), Y = x => 3 + (hi - x) / (hi - lo || 1) * (H - 6);
+  const d = k.map((x, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(x).toFixed(1)}`).join(""), c = color || "var(--soft)";
+  return s("svg", { class: "trace", width: w, height: H, viewBox: `0 0 ${w} ${H}`, preserveAspectRatio: "xMinYMid meet", role: "img", "aria-label": label }, s("path", { d, fill: "none", stroke: c, "stroke-width": 1.5, "stroke-linejoin": "round" }), s("circle", { cx: X(k.length - 1), cy: Y(k.at(-1)), r: 2.6, fill: c }));
 }

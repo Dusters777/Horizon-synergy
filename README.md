@@ -27,6 +27,10 @@ The engine runs by itself on weekdays at 22:15 UTC, after the US market closes. 
 | Pairs | Ten relative-value pairs chosen so they are not the same bet |
 | Proof | Backtest, live record, every factor's test result, and the rules |
 
+The sky at the top of every page is a reading, not a picture. The sun climbs as more assets are favored, the sea roughens as market stress rises, and haze thickens when the economy has no clear season. Night turns the sun into a moon. *Pause motion* stops the movement. It works on phones and tablets, upright or sideways.
+
+If you change `app.js`, `ui.js`, `calc.js`, `scene.js` or `app.css`, raise the `?v=` number in `docs/index.html` and at the top of `docs/app.js` so browsers fetch the new files together.
+
 **Your holdings and targets stay in your browser.** They are never sent anywhere, including this repository. Use *Back up everything* before switching devices.
 
 **Coming from Hydra?** If you use Hydra in the same browser, the Portfolio page offers *Copy from Hydra*, which brings over your holdings and targets. A `hydra-settings.json` export works too. Default targets live in `config/assets.yaml` and never affect a score.
