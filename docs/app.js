@@ -130,7 +130,7 @@ function yours(scored) {
   const b = scored.filter(a => /BUY/.test(a.call)), weak = [...scored].sort((x, y) => x.score - y.score)[0];
   if (b.length) return b.slice(0, 2).map(a => a.why).join(" ");
   const best = [...scored].sort((x, y) => y.score - x.score)[0];
-  return best ? `Nothing on your list earns a Buy. The strongest is ${best.why} The weakest is ${weak.name} at ${weak.score.toFixed(0)}.` : "Your watchlist is empty.";
+  return best ? `Nothing on your list earns a Buy. At the top, ${best.why} The weakest is ${weak.name} at ${weak.score.toFixed(0)}.` : "Your watchlist is empty.";
 }
 
 function table(list, { why = false, targets = false, act = false } = {}) {
