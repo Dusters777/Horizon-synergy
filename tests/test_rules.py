@@ -64,6 +64,16 @@ def test_official_rates_are_marked():
     assert lev.parent.isin(a.index).all()
 
 
+def test_targets_never_reach_the_model():
+    """Personal targets are for display. If they could move a score, wishes would become signals."""
+    import pathlib
+    import horizon
+    a = load_assets()
+    assert a.target["SI=F"] == 1000 and a.target["IQD=X"] == 3.2 and np.isnan(a.target["GC=F"])
+    src = pathlib.Path(horizon.__file__).parent
+    assert not any('"target"' in (src / f).read_text() for f in ("features.py", "model.py", "risk.py", "relations.py", "pairs.py", "regime.py"))
+
+
 def test_grade_needs_money_not_just_rankings():
     bt = dict(start="2009-01-01", strategy=dict(cagr=.05, maxdd=-.1), benchmark=dict(cagr=.06, maxdd=-.16),
               vs_benchmark=dict(p_better=.5), placebo=dict(beaten=.99))

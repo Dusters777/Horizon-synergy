@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 // the site ships plain .js modules, so load the source directly
 const src = readFileSync(new URL("../docs/calc.js", import.meta.url), "utf8");
-const { cdf, touchOdds, usd, portfolio, advise, fromCsv, toCsv } = await import("data:text/javascript;base64," + Buffer.from(src).toString("base64"));
+const { cdf, touchOdds, usd, portfolio, advise, fromCsv, toCsv, fromHydra } = await import("data:text/javascript;base64," + Buffer.from(src).toString("base64"));
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} is not close to ${b}`);
 const rules = { limits: { max_position: .1, max_class: .3, max_crypto: .15, max_gross: 1, target_vol: .12 } };
 const A = (symbol, cls, price, x = {}) => ({ symbol, name: symbol, cls, price, invert: false, call: "HOLD", ta: {}, ...x });
@@ -47,4 +47,24 @@ test("csv round trip and bad lines", () => {
   assert.deepEqual(out.map(o => [o.sym, o.qty, o.cost]), [["AAPL", 10, 150], ["BTC-USD", .5, null]]); assert.deepEqual(bad, [4, 5]);
   assert.equal(fromCsv(toCsv(out)).out.length, 2);
   assert.deepEqual(fromCsv("GC=F;2;2900").out[0].sym, "GC=F");
+});
+
+test("reads a Hydra watchlist without changing it", () => {
+  const eng = [A("SI=F", "metal", 40), A("AGQ", "metal", 30), A("XRP-USD", "crypto", 1, { cg: "ripple" }), A("IQD=X", "fx", 1300, { invert: true })];
+  const st = { v: 2, assets: [
+    { id: "silver", name: "Silver", feed: { metal: "XAG", yahoo: "SI=F" }, fpp: { mode: "defined", base: 1000 }, subs: [{ label: "Spot", feed: { metal: "XAG" } }, { label: "AGQ", feed: { yahoo: "AGQ" } }, { label: "Options", optionsOf: "AGQ" }] },
+    { id: "xrp", name: "XRP", feed: { cg: "ripple" }, fpp: { mode: "unknown" }, subs: [] },
+    { id: "dinar", name: "Dinar", feed: { fx: "IQD", yahoo: "IQD=X" }, fpp: { mode: "defined", base: 3.2 } },
+    { id: "odd", name: "Odd Coin", feed: { dex: "bsc:0x1" }, fpp: { mode: "defined", base: 9 } }],
+    holdings: [{ key: "silver", units: 10, cost: 25 }, { key: "silver:1", units: 4, cost: 20 }, { key: "silver:2", units: 1, cost: 2 }, { key: "xrp", units: 500, cost: 0 }, { key: "dinar", units: 1e6, cost: .00076 }] };
+  const before = JSON.stringify(st), r = fromHydra(st, eng);
+  assert.deepEqual(r.holdings.map(x => [x.sym, x.qty, x.cost]), [["SI=F", 10, 25], ["AGQ", 4, 20], ["XRP-USD", 500, null], ["IQD=X", 1e6, .00076]]);
+  assert.deepEqual(r.targets, { "SI=F": 1000, "XRP-USD": null, "IQD=X": 3.2 });
+  assert.deepEqual(r.missing, ["Odd Coin", "Options"]);
+  assert.equal(JSON.stringify(st), before);
+  for (const junk of [null, {}, { assets: "x", holdings: 3 }]) assert.deepEqual(fromHydra(junk, eng).holdings, []);
+});
+test("reaching a target comes first", () => {
+  const r = { value: 1, price: 12, live: true, a: A("G", "metal", 12, { call: "HOLD" }) };
+  assert.equal(advise(r, .01, rules, String, 10)[0], "Target reached"); assert.equal(advise(r, .01, rules, String, 20)[0], "Hold"); assert.equal(advise(r, .01, rules, String, null)[0], "Hold");
 });

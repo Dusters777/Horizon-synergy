@@ -39,7 +39,7 @@ def world(n=60, years=12, edge=0.0, seed=0, start="2010-01-01"):
                           "WALCL": 4e6 * np.exp(rw(.001)), "WDTGAL": 4e5 * np.exp(rw(.004)), "RRPONTSYD": 100 * np.exp(rw(.004)),
                           "USEPUINDXD": 100 * np.exp(pd.Series(rng.normal(size=T) * .3, idx))})
     meta = pd.DataFrame({"name": names, "class": cls, "watch": [i % 3 == 0 for i in range(n)], "invert": False, "managed": False, "leverage": 1, "parent": None,
-                         "cot": None, "wiki": None, "chain": None, "cg": None, "group": None}, index=names)
+                         "cot": None, "wiki": None, "chain": None, "cg": None, "group": None, "target": np.nan, "target2": np.nan}, index=names)
     k = names[10:22]
     alt = dict(cot=pd.DataFrame({s: np.tanh(rw(.02)) for s in k}), wiki=pd.DataFrame({s: 1000 * np.exp(rw(.03)) for s in k}),
                chain=pd.DataFrame({"BTC-USD": 1e6 * np.exp(rw(.01))}))

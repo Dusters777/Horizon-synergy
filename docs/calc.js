@@ -64,8 +64,9 @@ export function portfolio(holdings, cash, assets, usdPrice, returns, rules) {
 }
 
 /** What the rulebook says about one holding. The first rule that applies wins. */
-export function advise(r, w, rules, money) {
+export function advise(r, w, rules, money, target) {
   const a = r.a, L = rules.limits;
+  if (target > 0 && r.live && r.price >= target) return ["Target reached", "It is at or above the target you set. Decide whether to take profit."];
   if (!a) return ["No signal", "The engine does not follow this one yet."];
   if (a.call === "NOT SCORED") return ["No signal", a.why.replace("Not scored: ", "").replace(/^./, c => c.toUpperCase())];
   if (a.call === "SELL") return ["Exit", "Scores in the bottom tenth. The rulebook would not own it."];
@@ -101,4 +102,28 @@ export function fromCsv(text) {
     else bad.push(i + 1 + (hasHead ? 1 : 0));
   });
   return { out, bad };
+}
+
+/**
+ * Read a saved Hydra watchlist. Returns holdings, targets (US dollars each) and anything that could not be matched.
+ * `assets` is the engine's asset list; Hydra's own data is never changed.
+ */
+export function fromHydra(state, assets) {
+  const known = new Set(assets.map(a => a.symbol)), out = { holdings: [], targets: {}, watch: [], missing: [] };
+  const symbol = f => (f?.yahoo ? String(f.yahoo).toUpperCase() : f?.metal === "XAG" ? "SI=F" : f?.metal === "XAU" ? "GC=F" : assets.find(a => a.cg && a.cg === f?.cg)?.symbol || null);
+  const list = Array.isArray(state?.assets) ? state.assets : [];
+  for (const a of list) {
+    const sym = symbol(a.feed);
+    if (!sym || !known.has(sym)) { out.missing.push(a.name || a.id); continue; }
+    out.watch.push(sym);
+    const t = a.fpp?.mode !== "unknown" && Number(a.fpp?.base);
+    out.targets[sym] = t > 0 ? t : null;
+  }
+  for (const x of Array.isArray(state?.holdings) ? state.holdings : []) {
+    const [id, i] = String(x.key).split(":"), a = list.find(y => y.id === id), sub = i === undefined ? null : a?.subs?.[+i];
+    const sym = i === undefined ? symbol(a?.feed) : symbol(sub?.feed), qty = Number(x.units);
+    if (sym && qty > 0) out.holdings.push({ sym, qty, cost: Number(x.cost) > 0 ? Number(x.cost) : null, date: null });
+    else if (qty > 0) out.missing.push(sub?.label || a?.name || String(x.key));
+  }
+  return out;
 }

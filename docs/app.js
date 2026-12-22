@@ -1,5 +1,5 @@
 import { $, h, s, num, pct, plain, money, price, day, hint, unhint, lines, bars } from "./ui.js";
-import { touchOdds, usd, portfolio, advise, toCsv, fromCsv, NAMES } from "./calc.js";
+import { touchOdds, usd, portfolio, advise, toCsv, fromCsv, fromHydra, NAMES } from "./calc.js";
 
 const REPO = "Dusters777/Horizon-synergy";
 const RAW = `https://raw.githubusercontent.com/${REPO}/data/`;
@@ -13,6 +13,8 @@ const PAGES = { today: "Today", watchlist: "Watchlist", portfolio: "Portfolio", 
 const blank = { on: [], off: [], targets: {}, holdings: [], cash: 0, theme: null };
 let my = { ...blank };
 try { my = { ...blank, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { /* private window: works, but will not be remembered */ }
+const target = a => (Object.hasOwn(my.targets, a.symbol) ? my.targets[a.symbol] : a.target) || null;      // US dollars each
+const setTarget = (a, text) => { const v = Number(String(text).replace(/[$,\s]/g, "")); my.targets[a.symbol] = v > 0 ? v : null; save(); };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(my)); } catch { /* same */ } };
 const mine = a => (a.watch && !my.off.includes(a.symbol)) || my.on.includes(a.symbol);
 const toggle = a => {
@@ -37,10 +39,10 @@ async function crypto() {
   const ids = D.signals.assets.filter(a => a.cg);
   if (!ids.length || document.hidden) return;
   try {
-    const r = await fetch(`https://api.coingecko.com/api/v3/simple/price?vs_currencies=usd&include_24hr_change=true&ids=${ids.map(a => a.cg).join(",")}`);
+    const r = await fetch(`https://api.coingecko.com/api/v3/simple/price?vs_currencies=usd&include_24hr_change=true&include_market_cap=true&ids=${ids.map(a => a.cg).join(",")}`);
     if (!r.ok) return;
     const j = await r.json();
-    ids.forEach(a => { const q = j[a.cg]; if (q?.usd > 0) live[a.symbol] = { p: q.usd, d1: q.usd_24h_change / 100, src: "live" }; });
+    ids.forEach(a => { const q = j[a.cg]; if (q?.usd > 0) live[a.symbol] = { p: q.usd, d1: q.usd_24h_change / 100, cap: q.usd_market_cap, src: "live" }; });
     refresh();
   } catch { /* keep the last price */ }
 }
@@ -50,6 +52,11 @@ async function quotes() {
   Object.entries(q.q).forEach(([k, v]) => { if (live[k]?.src !== "live") live[k] = { p: v[0], d1: v[1], src: "delayed" }; });
   refresh();
 }
+
+/** Redraw after an edit, but keep the cursor where the person has moved it. */
+const redraw = () => setTimeout(() => { const k = document.activeElement?.dataset?.k, y = scrollY; draw(); scrollTo(0, y); if (k) document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); });
+const targetBox = a => h("input", { class: "target", inputmode: "decimal", "data-k": "t" + a.symbol, "aria-label": `Your target for ${a.name}, US dollars each`, placeholder: "Set", value: target(a) ?? "", onchange: e => { setTarget(a, e.target.value); redraw(); } });
+const distance = a => { const t = target(a), p = dollars(a); return !t || !p ? "\u2013" : t / p > 11 ? h("span", { class: "up" }, `${Math.round(t / p).toLocaleString()}x`) : move(t / p - 1); };
 
 /* ---------- shared pieces ---------- */
 const title = c => c.toLowerCase().replace(/^./, x => x.toUpperCase());
@@ -136,28 +143,28 @@ function yours(scored) {
 function table(list, { why = false, targets = false, act = false } = {}) {
   return h("div", { class: "scroll" }, h("table", null,
     h("thead", null, h("tr", null, h("th", null, "Asset"), h("th", { class: "l" }, "Call"), h("th", null, "Score"), h("th", null, "Trend"), h("th", null, "Price"), h("th", null, "Day"), !targets && h("th", { class: "opt" }, "Month"), !targets && h("th", { class: "opt" }, "Year"),
-      targets && [h("th", null, "Your target"), h("th", { class: "opt" }, "To target"), h("th", { class: "opt" }, "Odds of touching", h("br"), "it in a year")], why && h("th", { class: "l opt" }, "Why"), act && h("th", null, h("span", null, "")))),
+      targets && [h("th", null, "Your target, US$"), h("th", { class: "opt" }, "To target"), h("th", { class: "opt" }, "Odds of touching", h("br"), "it in a year")], why && h("th", { class: "l opt" }, "Why"), act && h("th", null, h("span", null, "")))),
     h("tbody", null, list.map(a => {
-      const t = my.targets[a.symbol], p = dollars(a), q = quote(a), tgt = t ? usd(a, t) : null;
+      const p = dollars(a), q = quote(a), tgt = target(a);
       return h("tr", go(a), namecell(a), h("td", { class: "l" }, tag(a.call)), h("td", null, gauge(a.score)), h("td", null, gauge(a.trend)), h("td", null, price(q), a.invert && h("span", { class: "sym" }, " per $")), h("td", null, move(live[a.symbol]?.d1 ?? a.d1)),
         !targets && h("td", { class: "opt" }, move(a.m1)), !targets && h("td", { class: "opt" }, move(a.y1)),
-        targets && [h("td", null, h("input", { class: "target", inputmode: "decimal", "aria-label": `Target price for ${a.name}`, placeholder: a.invert ? "per $" : "Set", value: t ?? "", onchange: e => { const v = Number(String(e.target.value).replace(/[$,\s]/g, "")); if (v > 0) my.targets[a.symbol] = v; else delete my.targets[a.symbol]; save(); draw(); } })),
-          h("td", { class: "opt" }, tgt ? (tgt / p > 11 ? h("span", { class: "up" }, `${Math.round(tgt / p).toLocaleString()}x`) : move(tgt / p - 1)) : "\u2013"), h("td", { class: "opt" }, !tgt ? "\u2013" : a.vol && !managed(a) ? odds(touchOdds(p, tgt, a.vol)) : "unknowable")],
+        targets && [h("td", null, targetBox(a)), h("td", { class: "opt" }, distance(a)), h("td", { class: "opt" }, !tgt ? "\u2013" : a.vol && !managed(a) ? odds(touchOdds(p, tgt, a.vol)) : "unknowable")],
         why && h("td", { class: "wrap l opt" }, a.why), act && h("td", null, star(a)));
     }))));
 }
+const big = x => { const [k, w] = x >= 1e15 ? [1e15, " quadrillion"] : x >= 1e12 ? [1e12, " trillion"] : x >= 1e9 ? [1e9, " billion"] : [1e6, " million"]; return "$" + (x / k).toLocaleString("en-US", { maximumSignificantDigits: 3 }) + w; };
 const managed = a => (a.blocked || []).some(b => /government/.test(b));
 const odds = x => (x == null ? "n/a" : x < .01 ? "under 1%" : plain(x));
 
 let sort = "score", adding = null;
 pages.watchlist = () => {
   const order = { score: (a, b) => (b.score ?? -1) - (a.score ?? -1), trend: (a, b) => (b.trend ?? -1) - (a.trend ?? -1), target: (a, b) => up(b) - up(a), name: (a, b) => a.name.localeCompare(b.name) };
-  const up = a => (my.targets[a.symbol] ? usd(a, my.targets[a.symbol]) / dollars(a) - 1 : -9);
+  const up = a => (target(a) ? target(a) / dollars(a) - 1 : -9);
   const list = D.signals.assets.filter(mine).sort(order[sort]);
   return [h("div", { class: "between" }, h("h1", null, "Watchlist"), h("div", { class: "row" }, seg({ score: "By score", trend: "By trend", target: "By your upside", name: "A to Z" }, sort, k => { sort = k; draw(); }))),
     adder(),
     h("section", { style: { "margin-top": "20px" } }, list.length ? table(list, { targets: true, act: true }) : h("p", { class: "empty" }, "Your watchlist is empty. Add a symbol above."),
-      h("p", { class: "note", style: { "margin-top": "10px" } }, "Your targets are saved in this browser only and never change the engine's score. The odds assume the price simply wanders at its usual volatility, with no view on direction. If your target shows 3%, you are betting that something unusual happens. When a government sets the price, past swings say nothing about the odds, so none are shown.")),
+      h("p", { class: "note", style: { "margin-top": "10px" } }, "Targets are your own, in US dollars for one unit: one coin, one ounce, one dinar. They never change the engine's score. The odds assume the price simply wanders at its usual volatility, with no view on direction. If your target shows 3%, you are betting that something unusual happens. When a government sets the price, past swings say nothing about the odds, so none are shown.")),
     h("section", null, h("h2", null, "Everything else the engine follows"), table(D.signals.assets.filter(a => !mine(a)), { act: true }))];
 };
 function adder() {
@@ -200,6 +207,35 @@ pages.portfolio = () => {
     my.holdings.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), sym: a?.symbol || q.toUpperCase(), qty, cost, date: null }); save(); draw();
   };
   const msg = h("p", { class: "note", role: "status" }), say = t => { msg.textContent = t; };
+  /* everything on the watchlist, ready to fill in */
+  const held = new Set(my.holdings.map(x => x.sym)), free = d.assets.filter(a => mine(a) && !held.has(a.symbol)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)), boxes = {};
+  const n0 = x => Number(String(x).replace(/[$,\s]/g, ""));
+  const saveAll = e => {
+    e.preventDefault();
+    const add = free.map(a => ({ a, q: n0(boxes[a.symbol][0].value), c: boxes[a.symbol][1].value.trim() ? n0(boxes[a.symbol][1].value) : null })).filter(x => x.q > 0);
+    if (!add.length) return say("Type a quantity next to anything you own, then press Save holdings.");
+    if (add.some(x => x.c != null && !(x.c >= 0))) return say("One of the costs is not a number.");
+    my.holdings.push(...add.map((x, i) => ({ id: Date.now().toString(36) + i, sym: x.a.symbol, qty: x.q, cost: x.c, date: null }))); save(); draw();
+  };
+  const cell = (a, i, label) => (boxes[a.symbol] ||= [])[i] = h("input", { class: "target", inputmode: "decimal", placeholder: i ? "Optional" : "0", "aria-label": `${label}, ${a.name}` });
+  const tracked = free.length > 0 && h("section", null, h("h2", null, held.size ? "Tracked, not held" : "Assets you track"), h("p", { class: "note" }, "Everything on your watchlist. Type how many you own, add your average cost if you know it, and save. Use ounces for gold and silver, pounds for copper, and coins or units for the rest."),
+    h("form", { onsubmit: saveAll }, h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Asset"), h("th", { class: "l opt" }, "Call"), h("th", { class: "opt" }, "Price, US$"), h("th", { class: "opt" }, "Your target, US$"), h("th", { class: "opt" }, "To target"), h("th", null, "Quantity"), h("th", null, "Average cost, US$"))),
+      h("tbody", null, free.map(a => h("tr", null, namecell(a), h("td", { class: "l opt" }, tag(a.call)), h("td", { class: "opt" }, price(dollars(a))), h("td", { class: "opt" }, targetBox(a)), h("td", { class: "opt" }, distance(a)), h("td", null, cell(a, 0, "Quantity")), h("td", null, cell(a, 1, "Average cost"))))))),
+      h("div", { style: { "margin-top": "12px" } }, h("button", { class: "btn main" }, "Save holdings"))));
+  /* Hydra is on the same site, so its saved data can be read here */
+  const take = raw => {
+    const r = fromHydra(raw, d.assets);
+    my.holdings = my.holdings.filter(x => x.from !== "hydra").concat(r.holdings.map((x, i) => ({ id: "h" + Date.now().toString(36) + i, ...x, from: "hydra" })));
+    Object.assign(my.targets, r.targets);
+    r.watch.forEach(k => { const a = find(k); if (a && !mine(a)) toggle(a); });
+    my.hydra = true; save(); draw();
+    const n = r.holdings.length, t = Object.values(r.targets).filter(Boolean).length;
+    $("#pmsg").textContent = `Copied ${n} holding${n === 1 ? "" : "s"} and ${t} target${t === 1 ? "" : "s"} from Hydra.` + (r.missing.length ? ` Not matched: ${r.missing.join(", ")}.` : "");
+  };
+  let hyd = null;
+  try { hyd = JSON.parse(localStorage.getItem("hydra.v1")); } catch { /* none saved here */ }
+  const nH = Array.isArray(hyd?.holdings) ? hyd.holdings.length : 0;
+  const hydra = hyd?.assets && h("div", { class: "panel between", style: { "margin-top": "18px", "align-items": "center" } }, h("p", null, h("b", null, my.hydra ? "Hydra is connected to this browser. " : "Your Hydra data is in this browser. "), `${nH} holding${nH === 1 ? "" : "s"} and your targets can be copied here. Hydra itself is not changed.`), h("button", { class: "btn main", type: "button", onclick: () => take(hyd) }, my.hydra ? "Copy again" : "Copy from Hydra"));
   const form = h("form", { class: "row panel", style: { "align-items": "end", "margin-top": "18px" }, onsubmit: add },
     field("sym", "Asset", { list: "known2", placeholder: "GC=F or Gold", autocomplete: "off" }), h("datalist", { id: "known2" }, d.assets.map(a => h("option", { value: a.symbol }, a.name))),
     field("qty", "Quantity", { inputmode: "decimal", placeholder: "10" }), field("cost", "Average cost, US$ each", { inputmode: "decimal", placeholder: "Optional" }), h("button", { class: "btn main" }, "Add holding"),
@@ -208,7 +244,7 @@ pages.portfolio = () => {
     const x = e.target.files[0]; if (!x) return;
     const text = await x.text();
     if (x.name.endsWith(".json")) {
-      try { const j = JSON.parse(text); if (!Array.isArray(j.holdings)) throw 0; my = { ...blank, ...j }; save(); return draw(); } catch { return say("That file is not a Horizon Synergy backup."); }
+      try { const j = JSON.parse(text); if (!Array.isArray(j.holdings)) throw 0; if (Array.isArray(j.assets)) return take(j); my = { ...blank, ...j }; save(); return draw(); } catch { return say("That file is not a Horizon Synergy backup."); }
     }
     const { out, bad } = fromCsv(text);
     if (!out.length) return say("No holdings found. The file needs a symbol column and a quantity column.");
@@ -221,8 +257,8 @@ pages.portfolio = () => {
     P.rows.length > 0 && h("button", { class: "btn small", type: "button", onclick: () => dl("horizon-holdings.csv", toCsv(my.holdings), "text/csv") }, "Export CSV"),
     h("button", { class: "btn small", type: "button", onclick: () => dl("horizon-backup.json", JSON.stringify(my, null, 1), "application/json") }, "Back up everything"));
   const top = [h("div", { class: "between" }, h("h1", null, P.rows.length ? `Your portfolio is worth ${money(P.total, 0)}` : "Portfolio"), tools),
-    h("p", { class: "lede" }, "Holdings stay in this browser. They are never uploaded, not even to your own repository. Back them up if you switch devices."), form, msg];
-  if (!P.rows.length) return [...top, h("p", { class: "empty" }, "Add your first holding above. You will see its value, how much of your total risk it carries, and what the rulebook says about it.")];
+    h("p", { class: "lede" }, "Holdings stay in this browser. They are never uploaded, not even to your own repository. Back them up if you switch devices."), hydra, form, msg];
+  if (!P.rows.length) return [...top, tracked || h("p", { class: "empty" }, "Your watchlist is empty. Add a holding above.")];
   const riskRows = Object.keys(P.risk).sort((a, b) => P.risk[b] - P.risk[a]).slice(0, 12).map(k => ({ name: find(k).name, sub: `${plain(P.w[k])} of the money`, value: P.risk[k], text: plain(P.risk[k]), onclick: () => open(k) }));
   return [...top,
     h("section", { style: { "margin-top": "22px" } }, h("dl", { class: "facts panel" },
@@ -232,13 +268,15 @@ pages.portfolio = () => {
       fact("Deepest fall", pct(P.dd), "From peak to trough, same mix, same three years"))),
     P.breaches.length > 0 && h("section", null, h("h2", null, "Limits you are over"), h("ul", { class: "breach" }, P.breaches.map(b => h("li", null, b)))),
     h("section", null, h("h2", null, "Holdings"), h("p", { class: "note" }, `"Rulebook" applies the engine's calls and your limits mechanically. It does not know your taxes, goals or plans. Current model grade: ${title(d.evidence.grade)}.`),
-      h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Asset"), h("th", { class: "opt" }, "Quantity"), h("th", { class: "opt" }, "Price, US$"), h("th", null, "Value"), h("th", { class: "opt" }, "Gain"), h("th", null, "Share"), h("th", { class: "l opt" }, "Call"), h("th", { class: "l" }, "Rulebook"), h("th", null, ""))),
+      h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Asset"), h("th", { class: "opt" }, "Quantity"), h("th", { class: "opt" }, "Average cost"), h("th", { class: "opt" }, "Price, US$"), h("th", null, "Value"), h("th", { class: "opt" }, "Gain"), h("th", null, "Share"), h("th", { class: "l opt" }, "Call"), h("th", { class: "l" }, "Rulebook"), h("th", null, ""))),
         h("tbody", null, P.rows.sort((a, b) => b.value - a.value).map(r => {
-          const [w, why] = advise(r, P.w[r.sym], rules, x => money(x, 0));
-          return h("tr", null, r.a ? namecell(r.a) : h("td", null, r.sym), h("td", { class: "opt" }, r.qty.toLocaleString("en-US", { maximumFractionDigits: 8 })), h("td", { class: "opt" }, price(r.price), !r.live && h("div", { class: "sym" }, "your cost")), h("td", null, money(r.value, 0)),
+          const [w, why] = advise(r, P.w[r.sym], rules, x => money(x, 0), r.a && target(r.a));
+          const edit = (k, label) => h("input", { class: "target", inputmode: "decimal", "data-k": k + r.id, "aria-label": `${label}, ${r.sym}`, value: r[k] ?? "", placeholder: "Add", onchange: e => { const v = e.target.value.trim() ? n0(e.target.value) : null, x = my.holdings.find(y => y.id === r.id); if (k === "qty" ? v > 0 : v == null || v >= 0) { x[k] = v; save(); } redraw(); } });
+          return h("tr", null, r.a ? namecell(r.a) : h("td", null, r.sym), h("td", { class: "opt" }, edit("qty", "Quantity")), h("td", { class: "opt" }, edit("cost", "Average cost")), h("td", { class: "opt" }, price(r.price), !r.live && h("div", { class: "sym" }, "your cost")), h("td", null, money(r.value, 0)),
             h("td", { class: "opt" }, r.gainPct == null ? "n/a" : move(r.gainPct)), h("td", null, plain(r.w)), h("td", { class: "l opt" }, r.a ? tag(r.a.call) : "\u2013"), h("td", { class: "wrap l" }, h("b", { style: { color: "var(--ink)" } }, w + ". "), why),
             h("td", null, h("button", { class: "btn small", type: "button", "aria-label": `Delete ${r.sym}`, onclick: () => { my.holdings = my.holdings.filter(x => x.id !== r.id); save(); draw(); } }, "Delete")));
-        }), P.total > P.invested && h("tr", null, h("td", null, "Cash"), h("td", { class: "opt" }), h("td", { class: "opt" }), h("td", null, money(P.total - P.invested, 0)), h("td", { class: "opt" }), h("td", null, plain(1 - P.invested / P.total)), h("td", { class: "opt" }), h("td"), h("td")))))),
+        }), P.total > P.invested && h("tr", null, h("td", null, "Cash"), h("td", { class: "opt" }), h("td", { class: "opt" }), h("td", { class: "opt" }), h("td", null, money(P.total - P.invested, 0)), h("td", { class: "opt" }), h("td", null, plain(1 - P.invested / P.total)), h("td", { class: "opt" }), h("td"), h("td")))))),
+    tracked,
     h("section", { class: "half" }, h("div", null, h("h2", null, "Where your risk comes from"), h("p", { class: "note", style: { margin: "6px 0 12px" } }, "Share of the portfolio's total swings. A small position can carry a big share. Negative means it cushions the rest."), bars(riskRows, { signed: riskRows.some(r => r.value < -.005), color: "var(--s1)" })),
       h("div", null, h("h2", null, "Where your money is"), h("p", { class: "note", style: { margin: "6px 0 12px" } }, "Share of total value by type, including cash."), bars([...Object.entries(P.cls).map(([k, v]) => ({ name: NAMES[k], value: v, text: plain(v) })), ...(my.cash ? [{ name: "Cash", value: my.cash / P.total, text: plain(my.cash / P.total) }] : [])].sort((a, b) => b.value - a.value), { signed: false, max: 1, color: "var(--s1)" }))),
     P.short.length > 0 && h("p", { class: "note", style: { "margin-top": "14px" } }, `Short price history for ${P.short.map(k => find(k).name).join(", ")}, so the risk figures understate them.`)];
@@ -330,15 +368,19 @@ function open(sym) {
   const lab = { real_yield: "Real yields", breakeven: "Inflation expectations", dollar: "US dollar", credit: "Credit spreads", oil: "Oil", stocks: "Stocks", vix: "VIX" };
   const beta = Object.entries(a.beta || {}).filter(([, v]) => Math.abs(v) >= .05).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 5);
   const rsi = t.rsi == null ? null : t.rsi > 70 ? "Overbought territory" : t.rsi < 30 ? "Oversold territory" : "Neutral";
-  const tgt = my.targets[sym];
+  const tgt = target(a), p0 = dollars(a), near = tgt && !a.invert && tgt / p0 < 2 && tgt / p0 > .5;       // a far target would flatten the chart
+  const cap = live[sym]?.cap, implied = tgt && cap > 0 ? cap * tgt / p0 : null;
   box.replaceChildren(h("div", { class: "in" }, h("button", { class: "btn small close", type: "button", onclick: () => box.close() }, "Close"),
     h("h1", null, a.name), h("p", { class: "note" }, `${a.symbol}, ${NAMES[a.cls].toLowerCase()}${a.invert ? ", quoted per US dollar" : ""}`),
     h("div", { class: "row", style: { margin: "14px 0" } }, tag(a.call), h("b", { style: { "font-size": "22px" } }, price(quote(a))), move(live[sym]?.d1 ?? a.d1), star(a)),
     h("p", null, a.why),
-    h("section", null, lines({ narrow: true, height: 230, dates: a.hist.dates, label: `${a.name} price over one year`, refs: tgt ? [{ name: `Your target ${price(tgt)}`, value: tgt }] : [], series: [{ name: a.name, color: "var(--s1)", values: a.hist.px }] })),
+    h("section", null, lines({ narrow: true, height: 230, dates: a.hist.dates, label: `${a.name} price over one year`, refs: near ? [{ name: `Your target ${price(tgt)}`, value: tgt }] : [], series: [{ name: a.name, color: "var(--s1)", values: a.hist.px }] })),
     scored && h("section", null, h("dl", { class: "facts" }, fact("Opportunity score", a.score.toFixed(0), "50 is typical"), fact("Trend score", a.trend?.toFixed(0) ?? "n/a", a.trend >= 60 ? "Rising" : a.trend <= 40 ? "Falling" : "Sideways"),
       a.odds && fact("Rose next month", plain(a.odds.up), `For past scores like this. All assets: ${plain(D.signals.calibration[0]?.base_up)}`), a.odds && fact("Beat the typical asset", plain(a.odds.beat), "For past scores like this. A coin flip is 50%"),
       a.weight > 0 && fact("Model would hold", plain(a.weight, 1), "Of a whole portfolio"))),
+    tgt && h("section", null, h("h2", { style: { "margin-bottom": "12px" } }, "Your target"), h("dl", { class: "facts" }, fact("Target", "$" + price(tgt), a.target2 ? `Second scenario: $${price(a.target2)}` : "Yours. It does not affect the score"), fact("Distance", distance(a), `From $${price(p0)} now`),
+      fact("Odds within a year", managed(a) ? "Unknowable" : a.vol ? odds(touchOdds(p0, tgt, a.vol)) : "n/a", managed(a) ? "A government sets this price" : "If the price only wanders at its usual volatility"),
+      implied && fact("What it would take", big(implied), `Value of every ${a.name} coin at your target. Today it is ${big(cap)}`))),
     push.length > 0 && scored && h("section", null, h("h2", { style: { "margin-bottom": "12px" } }, "What pushes the score"), bars(push.map(p => ({ name: p.label, sub: `${plain(F.find(f => f.key === p.key)?.weight)} of the vote`, value: p.push, text: (p.push > 0 ? "+" : "\u2212") + Math.abs(p.push).toFixed(2) })))),
     h("section", null, h("h2", { style: { "margin-bottom": "12px" } }, "Chart readings"), h("dl", { class: "facts" }, t.rsi != null && fact("RSI, 14 days", t.rsi.toFixed(0), rsi), t.macd != null && fact("MACD", t.macd > 0 ? "Positive" : "Negative", "Short-term momentum"), t.sma50 && !a.invert && fact("50-day average", price(t.sma50), a.price > t.sma50 ? "Price is above" : "Price is below"), t.sma200 && !a.invert && fact("200-day average", price(t.sma200), a.price > t.sma200 ? "Price is above" : "Price is below"),
       a.vol && fact("Yearly swings", plain(a.vol)), t.stop && !a.invert && t.stop > 0 && fact("Exit level", price(t.stop), a.price < t.stop ? "Already below it" : "Three average daily ranges under the recent high"))),

@@ -34,6 +34,8 @@ def load_assets(path=None) -> pd.DataFrame:
     df = df.astype({"watch": bool, "invert": bool, "managed": bool})
     for col in ("cot", "wiki", "chain", "cg", "group", "parent"):
         df[col] = df[col].where(df[col].notna(), None) if col in df else None
+    for col in ("target", "target2"):
+        df[col] = pd.to_numeric(df[col], errors="coerce") if col in df else float("nan")
     return df
 
 

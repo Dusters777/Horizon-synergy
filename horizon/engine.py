@@ -130,7 +130,7 @@ def run(market, rules, root=ROOT, out_dir=None, headlines=True, placebos=100, wr
         r = lambda n: finite(px.iloc[-1] / px.iloc[-1 - n] - 1) if len(px) > n else None
         step = px.iloc[-252:]
         assets.append(dict(
-            symbol=s, name=meta.at[s, "name"], cls=meta.at[s, "class"], watch=bool(meta.at[s, "watch"]), cg=meta.at[s, "cg"],
+            symbol=s, order=i, target=finite(meta.at[s, "target"], 8), target2=finite(meta.at[s, "target2"], 8), name=meta.at[s, "name"], cls=meta.at[s, "class"], watch=bool(meta.at[s, "watch"]), cg=meta.at[s, "cg"],
             leverage=int(meta.at[s, "leverage"]), invert=inv, price=finite(1 / px.iloc[-1] if inv else px.iloc[-1], 8), asof=str(px.index[-1].date()),
             d1=r(1), w1=r(5), m1=r(21), m3=r(63), y1=r(252), vol=finite(vol_y[i]), score=finite(sc, 1), trend=tr, call=call, why=why,
             blocked=blocked if not good else [], pro=[{**x, "push": round(x["push"], 3)} for x in pro],

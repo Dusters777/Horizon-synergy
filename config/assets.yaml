@@ -4,10 +4,11 @@
 # invert        -> quoted as units per US dollar, so the engine flips it (up = currency gaining)
 # leverage      -> takes its parent's score, never trains the model, never picked as a wildcard
 # managed       -> a government sets this price, so there is no market signal to score
+# target        -> your own price target in US dollars each. Shown on the site, never used in a score
 # cot / wiki / chain / cg -> ids for futures positioning, Wikipedia attention, on-chain data, CoinGecko
 # Easiest way to add one: the "Add asset" button on the dashboard.
 assets:
-  - {symbol: "SI=F", name: "Silver", class: metal, cot: "084691", wiki: "Silver_as_an_investment", watch: true}
+  - {symbol: "SI=F", name: "Silver", class: metal, cot: "084691", wiki: "Silver_as_an_investment", watch: true, target: 1000}
   - {symbol: "GC=F", name: "Gold", class: metal, cot: "088691", wiki: "Gold_as_an_investment", watch: true}
   - {symbol: "HG=F", name: "Copper", class: metal, cot: "085692", wiki: "Copper", watch: true}
   - {symbol: "AGQ", name: "ProShares Ultra Silver 2x", class: metal, leverage: 2, parent: "SI=F", watch: true}
@@ -16,21 +17,21 @@ assets:
   - {symbol: "LIT", name: "Global X Lithium ETF", class: sector, wiki: "Lithium", watch: true}
   - {symbol: "TSLA", name: "Tesla", class: equity, group: "autos", wiki: "Tesla,_Inc.", watch: true}
   - {symbol: "SPCX", name: "SpaceX", class: equity, group: "aerospace", wiki: "SpaceX", watch: true}
-  - {symbol: "ZNOG", name: "Zion Oil & Gas", class: equity, group: "energy", watch: true}
+  - {symbol: "ZNOG", name: "Zion Oil & Gas", class: equity, group: "energy", watch: true, target: 100, target2: 300}
   - {symbol: "BTC-USD", name: "Bitcoin", class: crypto, cg: "bitcoin", wiki: "Bitcoin", chain: "btc", cot: "133741"}
-  - {symbol: "ETH-USD", name: "Ethereum", class: crypto, cg: "ethereum", wiki: "Ethereum", chain: "eth", watch: true}
-  - {symbol: "XRP-USD", name: "XRP", class: crypto, cg: "ripple", wiki: "XRP_Ledger", chain: "xrp", watch: true}
-  - {symbol: "XLM-USD", name: "Stellar", class: crypto, cg: "stellar", wiki: "Stellar_(payment_network)", chain: "xlm", watch: true}
-  - {symbol: "ADA-USD", name: "Cardano", class: crypto, cg: "cardano", wiki: "Cardano_(blockchain_platform)", chain: "ada", watch: true}
-  - {symbol: "DOT-USD", name: "Polkadot", class: crypto, cg: "polkadot", wiki: "Polkadot_(blockchain_platform)", watch: true}
+  - {symbol: "ETH-USD", name: "Ethereum", class: crypto, cg: "ethereum", wiki: "Ethereum", chain: "eth", watch: true, target: 25000}
+  - {symbol: "XRP-USD", name: "XRP", class: crypto, cg: "ripple", wiki: "XRP_Ledger", chain: "xrp", watch: true, target: 10000}
+  - {symbol: "XLM-USD", name: "Stellar", class: crypto, cg: "stellar", wiki: "Stellar_(payment_network)", chain: "xlm", watch: true, target: 2000}
+  - {symbol: "ADA-USD", name: "Cardano", class: crypto, cg: "cardano", wiki: "Cardano_(blockchain_platform)", chain: "ada", watch: true, target: 60000}
+  - {symbol: "DOT-USD", name: "Polkadot", class: crypto, cg: "polkadot", wiki: "Polkadot_(blockchain_platform)", watch: true, target: 130}
   - {symbol: "SOL-USD", name: "Solana", class: crypto, cg: "solana", wiki: "Solana_(blockchain_platform)", watch: true}
   - {symbol: "AVAX-USD", name: "Avalanche", class: crypto, cg: "avalanche-2", wiki: "Avalanche_(blockchain_platform)", watch: true}
-  - {symbol: "SHIB-USD", name: "Shiba Inu", class: crypto, cg: "shiba-inu", wiki: "Shiba_Inu_(cryptocurrency)", watch: true}
-  - {symbol: "LUNC-USD", name: "Terra Luna Classic", class: crypto, cg: "terra-luna", wiki: "Terra_(blockchain)", watch: true}
-  - {symbol: "XCN-USD", name: "Onyxcoin", class: crypto, cg: "chain-2", watch: true}
+  - {symbol: "SHIB-USD", name: "Shiba Inu", class: crypto, cg: "shiba-inu", wiki: "Shiba_Inu_(cryptocurrency)", watch: true, target: 1.037}
+  - {symbol: "LUNC-USD", name: "Terra Luna Classic", class: crypto, cg: "terra-luna", wiki: "Terra_(blockchain)", watch: true, target: 2.2}
+  - {symbol: "XCN-USD", name: "Onyxcoin", class: crypto, cg: "chain-2", watch: true, target: 4.25}
   - {symbol: "OXT-USD", name: "Orchid", class: crypto, cg: "orchid-protocol", watch: true}
-  - {symbol: "IQD=X", name: "Iraqi dinar", class: fx, invert: true, watch: true, managed: true}
-  - {symbol: "VND=X", name: "Vietnamese dong", class: fx, invert: true, watch: true, managed: true}
+  - {symbol: "IQD=X", name: "Iraqi dinar", class: fx, invert: true, watch: true, managed: true, target: 3.2}
+  - {symbol: "VND=X", name: "Vietnamese dong", class: fx, invert: true, watch: true, managed: true, target: 2.22}
   - {symbol: "IDR=X", name: "Indonesian rupiah", class: fx, invert: true, watch: true}
   - {symbol: "VES=X", name: "Venezuelan bolivar digital", class: fx, invert: true, watch: true, managed: true}
   - {symbol: "BNB-USD", name: "BNB", class: crypto}

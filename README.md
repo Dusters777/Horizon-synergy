@@ -27,6 +27,8 @@ The engine runs by itself on weekdays at 22:15 UTC, after the US market closes. 
 
 **Your holdings and targets stay in your browser.** They are never sent anywhere, including this repository. Use *Back up everything* before switching devices.
 
+**Coming from Hydra?** If you use Hydra in the same browser, the Portfolio page offers *Copy from Hydra*, which brings over your holdings and targets. A `hydra-settings.json` export works too. Default targets live in `config/assets.yaml` and never affect a score.
+
 ## Add an asset
 
 On the Watchlist page, type a symbol. If the engine already follows it, it is added at once. If not, the page fills in a GitHub form for you: press **Create**, and a workflow checks the symbol, adds it and reruns the engine. Only the repository owner can do this.
