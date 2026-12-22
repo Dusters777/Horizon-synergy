@@ -65,3 +65,15 @@ def test_shuffled_scores_do_not_beat_real_ones(planted, planted_run, rules):
     bt = risk.backtest(planted_run["model"], planted, planted_run["trend"], planted_run["vol"], planted_run["regime"], rules, placebos=15)
     assert bt["summary"]["placebo"]["beaten"] > 0.9
     assert bt["summary"]["strategy"]["sharpe"] > bt["summary"]["benchmark"]["sharpe"]
+
+
+def test_benchmark_is_a_fair_opponent(rules):
+    """Beating a rival that was tied to its chair proves nothing. With 150 assets the benchmark must still be invested."""
+    m = world(n=150, years=5, seed=9)
+    from horizon.features import ewvol
+    from horizon.risk import simulate
+    T, N = m.close.shape
+    flat = np.full((T, N), 50.0)
+    r = simulate(flat, flat, np.zeros(T), np.zeros(T), m.ret.values, ewvol(m.ret).values, m.meta["class"].values, rules, 300,
+                 mode="benchmark", days=m.dates.day_of_week == 2)
+    assert r["gross"][60:].mean() > 0.6

@@ -67,7 +67,8 @@ def brake(drawdown, stress, rules):
 def simulate(score, trend, evidence, stress, ret, vol, cls, rules, start, mode="model", days=None, cash=None):
     """Weekly decisions at the close, filled at the NEXT day's close, costs paid, brakes applied. Idle cash earns T-bills."""
     cash = np.zeros(len(ret)) if cash is None else cash
-    band = rules["min_trade"]
+    # the benchmark holds many small positions, so it needs a finer band or it could never buy anything
+    band = rules["min_trade"] if mode == "model" else rules["min_trade"] / 20
     R = np.nan_to_num(np.expm1(ret))
     T, N = R.shape
     cost = np.array([rules["costs_bps"][c] for c in cls]) / 1e4
@@ -137,7 +138,7 @@ def backtest(model, market, trend, vol, regime, rules, placebos=100, seed=11):
     spy = np.expm1(market.ret["SPY"]).reindex(d).fillna(0) if "SPY" in cols else None
     bond = np.expm1(market.ret["IEF"]).reindex(d).fillna(0) if "IEF" in cols else None
     out = dict(start=str(d[0].date()), end=str(d[-1].date()), strategy=perf(r, tb), benchmark=perf(b, tb),
-               turnover=float(sim["turnover"].sum() / max(len(d) / 252, 1e-9)), avg_exposure=float(sim["gross"].mean()))
+               turnover=float(sim["turnover"].sum() / max(len(d) / 252, 1e-9)), avg_exposure=float(sim["gross"].mean()), benchmark_exposure=float(ben["gross"].mean()))
     if spy is not None:
         out["spy"] = perf(spy, tb)
         if bond is not None:
