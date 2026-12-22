@@ -35,14 +35,16 @@ def eligibility(market, vol, rules):
     ret = market.ret
     age = c.notna().cumsum()
     flat = (ret.abs() < 1e-5).where(ret.notna()).rolling(252, min_periods=100).mean()
-    # a managed currency jitters around one level: big daily noise that adds up to nothing
+    # a bad feed jitters around one level: big daily noise that adds up to nothing
     v1 = ret.rolling(252, min_periods=100).var()
     v20 = (np.log(c) - np.log(c).shift(20)).rolling(252, min_periods=100).var()
     vr = v20 / (20 * v1)
     yearly = vol * np.sqrt(252)
+    managed = pd.DataFrame({s: bool(market.meta["managed"].get(s, False)) for s in c}, index=c.index)
     reasons = {
         "too new": age < rules["min_history_days"],
-        "price is set by a government, not a market": (flat > rules["max_flat_share"]) | (vr < 0.2) | (yearly < 0.01),
+        "a government sets this price, so there is no market signal to read": managed,
+        "the free price feed is too coarse or jumpy to trust": (flat > rules["max_flat_share"]) | (vr < 0.2) | (yearly < 0.01),
         "too wild": yearly > rules["max_vol"],
         "no fresh price": c.isna(),
     }
@@ -71,7 +73,7 @@ class Model:
         y = target_ts.where(ok)
         y.loc[:, ~self.train_cols] = np.nan
         self.rel = y.sub(y.mean(axis=1), axis=0)              # beat the typical asset, not just ride the tide
-        self.week = np.where(self.idx.weekday == 2)[0]        # judge once a week
+        self.week = np.where(self.idx.day_of_week == 2)[0]        # judge once a week
         self.min_train = min_train_weeks
         self.regime = regime
         self.use_gbm = use_gbm

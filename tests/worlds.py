@@ -38,7 +38,7 @@ def world(n=60, years=12, edge=0.0, seed=0, start="2010-01-01"):
                           "ICSA": 2.5e5 * np.exp(rw(.004)), "CPIAUCSL": 220 * np.exp(rw(.0002)), "NFCI": rw(.01), "DFF": rw(.01, 2),
                           "WALCL": 4e6 * np.exp(rw(.001)), "WDTGAL": 4e5 * np.exp(rw(.004)), "RRPONTSYD": 100 * np.exp(rw(.004)),
                           "USEPUINDXD": 100 * np.exp(pd.Series(rng.normal(size=T) * .3, idx))})
-    meta = pd.DataFrame({"name": names, "class": cls, "watch": [i % 3 == 0 for i in range(n)], "invert": False, "leverage": 1,
+    meta = pd.DataFrame({"name": names, "class": cls, "watch": [i % 3 == 0 for i in range(n)], "invert": False, "managed": False, "leverage": 1, "parent": None,
                          "cot": None, "wiki": None, "chain": None, "cg": None, "group": None}, index=names)
     k = names[10:22]
     alt = dict(cot=pd.DataFrame({s: np.tanh(rw(.02)) for s in k}), wiki=pd.DataFrame({s: 1000 * np.exp(rw(.03)) for s in k}),

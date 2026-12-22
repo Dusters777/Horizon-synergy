@@ -58,10 +58,13 @@ def briefing(d: dict) -> list[dict]:
     """Five short paragraphs a busy person can read in under a minute."""
     out, r = [], d["regime"]
     name, desc = SEASONS[r["season"]]
-    lead = "clearly" if r["confidence"] > .6 else "probably" if r["confidence"] > .42 else "possibly"
+    lead = "clearly" if r["confidence"] > .6 else "probably"
     word = lambda v: "high" if v >= .8 else "raised" if v >= .6 else "normal" if v >= .35 else "low"
     text = f"The economy is {lead} in {name} ({desc.lower()}), at {r['confidence'] * 100:.0f}% confidence. Market stress is {word(r['stress'])}."
-    if r.get("season_before") and r["season_before"] != r["season"]:
+    if r["confidence"] < .40:
+        text = (f"No clear season. Growth and inflation are both close to normal, and the best guess, {name}, gets only "
+                f"{r['confidence'] * 100:.0f}%. Market stress is {word(r['stress'])}.")
+    elif r.get("season_before") and r["season_before"] != r["season"]:
         text += f" A month ago it looked like {SEASONS[r['season_before']][0]}."
     out.append(dict(title="Season", text=text))
 
@@ -90,16 +93,34 @@ def briefing(d: dict) -> list[dict]:
     return out
 
 
-def evidence_text(t, ic, months, start):
-    if start is None:
-        return "NONE", "There is not enough history to judge the model yet, so every score is held at neutral."
-    grade = "STRONG" if t >= 3 else "MODERATE" if t >= 2 else "WEAK" if t >= 1 else "NONE"
-    tail = {"STRONG": "That is unlikely to be luck.",
-            "MODERATE": "That is probably not luck, but expect long stretches when it is wrong.",
-            "WEAK": "That could still be luck, so Strong calls are switched off.",
-            "NONE": "That is no better than guessing. Treat the scores as a description, not a forecast."}[grade]
-    return grade, (f"Tested on {months:.0f} months it had never seen, the model's rankings had a correlation of {ic:.3f} with what "
-                   f"happened next (t = {t:.1f}). {tail}")
+def evidence_text(t, ic, months, start, bt=None):
+    """Two separate questions. Can it rank? And did ranking make more money than not bothering?
+
+    The grade is set by the WEAKER answer. Returns (grade, text, whether Strong calls are allowed).
+    """
+    if start is None or not bt:
+        return "NONE", "There is not enough history to judge the model yet, so scores are held near neutral.", False
+    a, b, better = bt["strategy"], bt["benchmark"], bt["vs_benchmark"]["p_better"]
+    money = (f"Since {bt['start'][:4]}, following it would have made {a['cagr'] * 100:.1f}% a year after costs with a worst loss of "
+             f"{abs(a['maxdd']) * 100:.0f}%. Simply owning a bit of everything made {b['cagr'] * 100:.1f}% with a worst loss of {abs(b['maxdd']) * 100:.0f}%.")
+    if t < 1:
+        return "NONE", f"In {months:.0f} months of unseen history the rankings were no better than guessing (t = {t:.1f}). {money} " \
+                       "Read the scores as a description, not a forecast.", False
+    rank = f"In {months:.0f} months of unseen history its rankings were slightly better than chance (t = {t:.1f})."
+    if better < 0.90:
+        return "UNPROVEN", f"{rank} That has not yet turned into a clear advantage. {money} Strong calls stay off until it does.", False
+    if better >= 0.975 and t >= 3 and bt["placebo"]["beaten"] >= 0.95:
+        return "STRONG", f"{rank} {money} That gap is unlikely to be luck.", True
+    return "MODERATE", f"{rank} {money} That gap is probably not luck, but expect long stretches when it is wrong.", True
+
+
+def pairs_text(r):
+    if not r["trades"]:
+        return "No pair has passed the test often enough to judge this method."
+    if r["sharpe"] < 0.3:
+        return (f"Tested over {r['years']:.0f} years and {r['trades']} trades, this method returned {r['cagr'] * 100:+.1f}% a year after costs. "
+                "It is not a money-maker on its own. Use it to spot unusual gaps worth investigating.")
+    return f"Tested over {r['years']:.0f} years and {r['trades']} trades, this method returned {r['cagr'] * 100:+.1f}% a year after costs."
 
 
 def numbers(text):

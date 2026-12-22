@@ -5,6 +5,7 @@ import pytest
 
 from horizon import engine, relations, risk
 from horizon.data import lagged
+from worlds import world
 
 
 @pytest.mark.parametrize("back", [3, 170])
@@ -37,15 +38,20 @@ def test_real_edge_is_found(planted_run):
     assert states["trend"] == "active" and states["snapback"] == "retired"
 
 
-def test_lab_confirms_nothing_in_noise(noise, noise_run):
-    r, _ = relations.lab(noise, noise_run["vol"], noise_run["ok"])
-    assert r["tested"] > 500 and r["confirmed"] <= 2
+def test_lab_confirms_nothing_in_noise():
+    """Six different meaningless worlds, thousands of hypotheses. Allowed: one false alarm in total."""
+    from horizon.features import ewvol
+    tested = confirmed = 0
+    for s in range(40, 46):
+        m = world(n=40, years=12, seed=s)
+        r, _ = relations.lab(m, ewvol(m.ret), m.close.notna())
+        tested, confirmed = tested + r["tested"], confirmed + r["confirmed"]
+    assert tested > 4000 and confirmed <= 1
 
 
-def test_lab_finds_a_planted_ripple(noise, rules):
+def test_lab_finds_a_planted_ripple():
     """Make copper follow oil a month later. The lab should catch it."""
-    from copy import deepcopy
-    m = deepcopy(noise)
+    m = world(n=30, years=20, seed=8)
     lp = np.log(m.close)
     z = (lp["CL=F"].diff(21) / lp["CL=F"].diff(21).std()).fillna(0)
     lp["HG=F"] += (0.0035 * z.shift(2).rolling(21).mean().fillna(0)).cumsum()

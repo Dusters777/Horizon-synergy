@@ -2,16 +2,17 @@
 # watch: true   -> on your watchlist. Everything else is the discovery pool that wildcards come from.
 # class         -> index | sector | equity | bond | metal | commodity | fx | crypto
 # invert        -> quoted as units per US dollar, so the engine flips it (up = currency gaining)
-# leverage      -> scored, but never used to train the model and never picked as a wildcard
+# leverage      -> takes its parent's score, never trains the model, never picked as a wildcard
+# managed       -> a government sets this price, so there is no market signal to score
 # cot / wiki / chain / cg -> ids for futures positioning, Wikipedia attention, on-chain data, CoinGecko
 # Easiest way to add one: the "Add asset" button on the dashboard.
 assets:
   - {symbol: "SI=F", name: "Silver", class: metal, cot: "084691", wiki: "Silver_as_an_investment", watch: true}
   - {symbol: "GC=F", name: "Gold", class: metal, cot: "088691", wiki: "Gold_as_an_investment", watch: true}
   - {symbol: "HG=F", name: "Copper", class: metal, cot: "085692", wiki: "Copper", watch: true}
-  - {symbol: "AGQ", name: "ProShares Ultra Silver 2x", class: metal, leverage: 2, watch: true}
-  - {symbol: "UGL", name: "ProShares Ultra Gold 2x", class: metal, leverage: 2, watch: true}
-  - {symbol: "UCOP", name: "ProShares Ultra Copper 2x", class: metal, leverage: 2, watch: true}
+  - {symbol: "AGQ", name: "ProShares Ultra Silver 2x", class: metal, leverage: 2, parent: "SI=F", watch: true}
+  - {symbol: "UGL", name: "ProShares Ultra Gold 2x", class: metal, leverage: 2, parent: "GC=F", watch: true}
+  - {symbol: "UCOP", name: "ProShares Ultra Copper 2x", class: metal, leverage: 2, parent: "HG=F", watch: true}
   - {symbol: "LIT", name: "Global X Lithium ETF", class: sector, wiki: "Lithium", watch: true}
   - {symbol: "TSLA", name: "Tesla", class: equity, group: "autos", wiki: "Tesla,_Inc.", watch: true}
   - {symbol: "SPCX", name: "SpaceX", class: equity, group: "aerospace", wiki: "SpaceX", watch: true}
@@ -28,10 +29,10 @@ assets:
   - {symbol: "LUNC-USD", name: "Terra Luna Classic", class: crypto, cg: "terra-luna", wiki: "Terra_(blockchain)", watch: true}
   - {symbol: "XCN-USD", name: "Onyxcoin", class: crypto, cg: "chain-2", watch: true}
   - {symbol: "OXT-USD", name: "Orchid", class: crypto, cg: "orchid-protocol", watch: true}
-  - {symbol: "IQD=X", name: "Iraqi dinar", class: fx, invert: true, watch: true}
-  - {symbol: "VND=X", name: "Vietnamese dong", class: fx, invert: true, watch: true}
+  - {symbol: "IQD=X", name: "Iraqi dinar", class: fx, invert: true, watch: true, managed: true}
+  - {symbol: "VND=X", name: "Vietnamese dong", class: fx, invert: true, watch: true, managed: true}
   - {symbol: "IDR=X", name: "Indonesian rupiah", class: fx, invert: true, watch: true}
-  - {symbol: "VES=X", name: "Venezuelan bolivar digital", class: fx, invert: true, watch: true}
+  - {symbol: "VES=X", name: "Venezuelan bolivar digital", class: fx, invert: true, watch: true, managed: true}
   - {symbol: "BNB-USD", name: "BNB", class: crypto}
   - {symbol: "LTC-USD", name: "Litecoin", class: crypto, chain: "ltc"}
   - {symbol: "LINK-USD", name: "Chainlink", class: crypto}
@@ -95,62 +96,62 @@ assets:
   - {symbol: "BRL=X", name: "Brazilian real", class: fx, invert: true}
   - {symbol: "ZAR=X", name: "South African rand", class: fx, invert: true}
   - {symbol: "INR=X", name: "Indian rupee", class: fx, invert: true}
-  - {symbol: "KO", name: "Coca-Cola", class: equity, group: "beverages"}
-  - {symbol: "PEP", name: "PepsiCo", class: equity, group: "beverages"}
-  - {symbol: "V", name: "Visa", class: equity, group: "payments"}
-  - {symbol: "MA", name: "Mastercard", class: equity, group: "payments"}
-  - {symbol: "XOM", name: "Exxon Mobil", class: equity, group: "energy"}
-  - {symbol: "CVX", name: "Chevron", class: equity, group: "energy"}
-  - {symbol: "COP", name: "ConocoPhillips", class: equity, group: "energy"}
-  - {symbol: "HD", name: "Home Depot", class: equity, group: "home"}
-  - {symbol: "LOW", name: "Lowe's", class: equity, group: "home"}
-  - {symbol: "FDX", name: "FedEx", class: equity, group: "freight"}
-  - {symbol: "UPS", name: "UPS", class: equity, group: "freight"}
-  - {symbol: "UNP", name: "Union Pacific", class: equity, group: "rails"}
-  - {symbol: "CSX", name: "CSX", class: equity, group: "rails"}
-  - {symbol: "NSC", name: "Norfolk Southern", class: equity, group: "rails"}
-  - {symbol: "JPM", name: "JPMorgan", class: equity, group: "banks"}
-  - {symbol: "BAC", name: "Bank of America", class: equity, group: "banks"}
-  - {symbol: "WFC", name: "Wells Fargo", class: equity, group: "banks"}
-  - {symbol: "C", name: "Citigroup", class: equity, group: "banks"}
-  - {symbol: "GS", name: "Goldman Sachs", class: equity, group: "brokers"}
-  - {symbol: "MS", name: "Morgan Stanley", class: equity, group: "brokers"}
-  - {symbol: "WMT", name: "Walmart", class: equity, group: "retail"}
-  - {symbol: "TGT", name: "Target", class: equity, group: "retail"}
-  - {symbol: "COST", name: "Costco", class: equity, group: "retail"}
-  - {symbol: "NVDA", name: "Nvidia", class: equity, group: "semis"}
-  - {symbol: "AMD", name: "AMD", class: equity, group: "semis"}
-  - {symbol: "AVGO", name: "Broadcom", class: equity, group: "semis"}
-  - {symbol: "TXN", name: "Texas Instruments", class: equity, group: "semis"}
-  - {symbol: "ADI", name: "Analog Devices", class: equity, group: "semis"}
-  - {symbol: "INTC", name: "Intel", class: equity, group: "semis"}
-  - {symbol: "AAPL", name: "Apple", class: equity, group: "megacap"}
-  - {symbol: "MSFT", name: "Microsoft", class: equity, group: "megacap"}
-  - {symbol: "GOOGL", name: "Alphabet", class: equity, group: "megacap"}
-  - {symbol: "AMZN", name: "Amazon", class: equity, group: "megacap"}
-  - {symbol: "META", name: "Meta", class: equity, group: "megacap"}
-  - {symbol: "DAL", name: "Delta", class: equity, group: "airlines"}
-  - {symbol: "UAL", name: "United Airlines", class: equity, group: "airlines"}
-  - {symbol: "LUV", name: "Southwest", class: equity, group: "airlines"}
-  - {symbol: "LMT", name: "Lockheed Martin", class: equity, group: "defense"}
-  - {symbol: "NOC", name: "Northrop Grumman", class: equity, group: "defense"}
-  - {symbol: "GD", name: "General Dynamics", class: equity, group: "defense"}
-  - {symbol: "RTX", name: "RTX", class: equity, group: "defense"}
-  - {symbol: "PFE", name: "Pfizer", class: equity, group: "pharma"}
-  - {symbol: "MRK", name: "Merck", class: equity, group: "pharma"}
-  - {symbol: "JNJ", name: "Johnson & Johnson", class: equity, group: "pharma"}
-  - {symbol: "LLY", name: "Eli Lilly", class: equity, group: "pharma"}
-  - {symbol: "CAT", name: "Caterpillar", class: equity, group: "machinery"}
-  - {symbol: "DE", name: "Deere", class: equity, group: "machinery"}
-  - {symbol: "MCD", name: "McDonald's", class: equity, group: "restaurants"}
-  - {symbol: "SBUX", name: "Starbucks", class: equity, group: "restaurants"}
-  - {symbol: "NEM", name: "Newmont", class: equity, group: "miners"}
-  - {symbol: "AEM", name: "Agnico Eagle", class: equity, group: "miners"}
-  - {symbol: "FCX", name: "Freeport-McMoRan", class: equity, group: "miners"}
-  - {symbol: "SCCO", name: "Southern Copper", class: equity, group: "miners"}
-  - {symbol: "DUK", name: "Duke Energy", class: equity, group: "utilities"}
-  - {symbol: "SO", name: "Southern Company", class: equity, group: "utilities"}
-  - {symbol: "NEE", name: "NextEra", class: equity, group: "utilities"}
-  - {symbol: "T", name: "AT&T", class: equity, group: "telecom"}
-  - {symbol: "VZ", name: "Verizon", class: equity, group: "telecom"}
-  - {symbol: "TMUS", name: "T-Mobile", class: equity, group: "telecom"}
+  - {symbol: "KO", name: "Coca-Cola", class: equity, group: "beverages", wiki: "Coca-Cola"}
+  - {symbol: "PEP", name: "PepsiCo", class: equity, group: "beverages", wiki: "PepsiCo"}
+  - {symbol: "V", name: "Visa", class: equity, group: "payments", wiki: "Visa_Inc."}
+  - {symbol: "MA", name: "Mastercard", class: equity, group: "payments", wiki: "Mastercard"}
+  - {symbol: "XOM", name: "Exxon Mobil", class: equity, group: "energy", wiki: "ExxonMobil"}
+  - {symbol: "CVX", name: "Chevron", class: equity, group: "energy", wiki: "Chevron_Corporation"}
+  - {symbol: "COP", name: "ConocoPhillips", class: equity, group: "energy", wiki: "ConocoPhillips"}
+  - {symbol: "HD", name: "Home Depot", class: equity, group: "home", wiki: "Home_Depot"}
+  - {symbol: "LOW", name: "Lowe's", class: equity, group: "home", wiki: "Lowe's"}
+  - {symbol: "FDX", name: "FedEx", class: equity, group: "freight", wiki: "FedEx"}
+  - {symbol: "UPS", name: "UPS", class: equity, group: "freight", wiki: "United_Parcel_Service"}
+  - {symbol: "UNP", name: "Union Pacific", class: equity, group: "rails", wiki: "Union_Pacific_Railroad"}
+  - {symbol: "CSX", name: "CSX", class: equity, group: "rails", wiki: "CSX_Transportation"}
+  - {symbol: "NSC", name: "Norfolk Southern", class: equity, group: "rails", wiki: "Norfolk_Southern_Railway"}
+  - {symbol: "JPM", name: "JPMorgan", class: equity, group: "banks", wiki: "JPMorgan_Chase"}
+  - {symbol: "BAC", name: "Bank of America", class: equity, group: "banks", wiki: "Bank_of_America"}
+  - {symbol: "WFC", name: "Wells Fargo", class: equity, group: "banks", wiki: "Wells_Fargo"}
+  - {symbol: "C", name: "Citigroup", class: equity, group: "banks", wiki: "Citigroup"}
+  - {symbol: "GS", name: "Goldman Sachs", class: equity, group: "brokers", wiki: "Goldman_Sachs"}
+  - {symbol: "MS", name: "Morgan Stanley", class: equity, group: "brokers", wiki: "Morgan_Stanley"}
+  - {symbol: "WMT", name: "Walmart", class: equity, group: "retail", wiki: "Walmart"}
+  - {symbol: "TGT", name: "Target", class: equity, group: "retail", wiki: "Target_Corporation"}
+  - {symbol: "COST", name: "Costco", class: equity, group: "retail", wiki: "Costco"}
+  - {symbol: "NVDA", name: "Nvidia", class: equity, group: "semis", wiki: "Nvidia"}
+  - {symbol: "AMD", name: "AMD", class: equity, group: "semis", wiki: "AMD"}
+  - {symbol: "AVGO", name: "Broadcom", class: equity, group: "semis", wiki: "Broadcom"}
+  - {symbol: "TXN", name: "Texas Instruments", class: equity, group: "semis", wiki: "Texas_Instruments"}
+  - {symbol: "ADI", name: "Analog Devices", class: equity, group: "semis", wiki: "Analog_Devices"}
+  - {symbol: "INTC", name: "Intel", class: equity, group: "semis", wiki: "Intel"}
+  - {symbol: "AAPL", name: "Apple", class: equity, group: "megacap", wiki: "Apple_Inc."}
+  - {symbol: "MSFT", name: "Microsoft", class: equity, group: "megacap", wiki: "Microsoft"}
+  - {symbol: "GOOGL", name: "Alphabet", class: equity, group: "megacap", wiki: "Alphabet_Inc."}
+  - {symbol: "AMZN", name: "Amazon", class: equity, group: "megacap", wiki: "Amazon_(company)"}
+  - {symbol: "META", name: "Meta", class: equity, group: "megacap", wiki: "Meta_Platforms"}
+  - {symbol: "DAL", name: "Delta", class: equity, group: "airlines", wiki: "Delta_Air_Lines"}
+  - {symbol: "UAL", name: "United Airlines", class: equity, group: "airlines", wiki: "United_Airlines"}
+  - {symbol: "LUV", name: "Southwest", class: equity, group: "airlines", wiki: "Southwest_Airlines"}
+  - {symbol: "LMT", name: "Lockheed Martin", class: equity, group: "defense", wiki: "Lockheed_Martin"}
+  - {symbol: "NOC", name: "Northrop Grumman", class: equity, group: "defense", wiki: "Northrop_Grumman"}
+  - {symbol: "GD", name: "General Dynamics", class: equity, group: "defense", wiki: "General_Dynamics"}
+  - {symbol: "RTX", name: "RTX", class: equity, group: "defense", wiki: "RTX_Corporation"}
+  - {symbol: "PFE", name: "Pfizer", class: equity, group: "pharma", wiki: "Pfizer"}
+  - {symbol: "MRK", name: "Merck", class: equity, group: "pharma", wiki: "Merck_&_Co."}
+  - {symbol: "JNJ", name: "Johnson & Johnson", class: equity, group: "pharma", wiki: "Johnson_&_Johnson"}
+  - {symbol: "LLY", name: "Eli Lilly", class: equity, group: "pharma", wiki: "Eli_Lilly_and_Company"}
+  - {symbol: "CAT", name: "Caterpillar", class: equity, group: "machinery", wiki: "Caterpillar_Inc."}
+  - {symbol: "DE", name: "Deere", class: equity, group: "machinery", wiki: "John_Deere"}
+  - {symbol: "MCD", name: "McDonald's", class: equity, group: "restaurants", wiki: "McDonald's"}
+  - {symbol: "SBUX", name: "Starbucks", class: equity, group: "restaurants", wiki: "Starbucks"}
+  - {symbol: "NEM", name: "Newmont", class: equity, group: "miners", wiki: "Newmont"}
+  - {symbol: "AEM", name: "Agnico Eagle", class: equity, group: "miners", wiki: "Agnico_Eagle_Mines"}
+  - {symbol: "FCX", name: "Freeport-McMoRan", class: equity, group: "miners", wiki: "Freeport-McMoRan"}
+  - {symbol: "SCCO", name: "Southern Copper", class: equity, group: "miners", wiki: "Southern_Copper_Corporation"}
+  - {symbol: "DUK", name: "Duke Energy", class: equity, group: "utilities", wiki: "Duke_Energy"}
+  - {symbol: "SO", name: "Southern Company", class: equity, group: "utilities", wiki: "Southern_Company"}
+  - {symbol: "NEE", name: "NextEra", class: equity, group: "utilities", wiki: "NextEra_Energy"}
+  - {symbol: "T", name: "AT&T", class: equity, group: "telecom", wiki: "AT&T"}
+  - {symbol: "VZ", name: "Verizon", class: equity, group: "telecom", wiki: "Verizon"}
+  - {symbol: "TMUS", name: "T-Mobile", class: equity, group: "telecom", wiki: "T-Mobile_US"}

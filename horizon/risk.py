@@ -64,8 +64,10 @@ def brake(drawdown, stress, rules):
     return float(e * (b["stress_multiplier"] if stress >= b["stress_trigger"] else 1.0))
 
 
-def simulate(score, trend, evidence, stress, ret, vol, cls, rules, start, mode="model", days=None):
-    """Weekly decisions at the close, filled at the NEXT day's close, costs paid, brakes applied."""
+def simulate(score, trend, evidence, stress, ret, vol, cls, rules, start, mode="model", days=None, cash=None):
+    """Weekly decisions at the close, filled at the NEXT day's close, costs paid, brakes applied. Idle cash earns T-bills."""
+    cash = np.zeros(len(ret)) if cash is None else cash
+    band = rules["min_trade"]
     R = np.nan_to_num(np.expm1(ret))
     T, N = R.shape
     cost = np.array([rules["costs_bps"][c] for c in cls]) / 1e4
@@ -74,7 +76,7 @@ def simulate(score, trend, evidence, stress, ret, vol, cls, rules, start, mode="
     eq = peak = 1.0
     since = 0
     for t in range(start, T):
-        g = w @ R[t]                                  # yesterday's holdings earn today's return
+        g = w @ R[t] + (1 - w.sum()) * cash[t]        # yesterday's holdings earn today's return
         w = w * (1 + R[t]) / (1 + g)
         c = 0.0
         if pending is not None:                       # fill yesterday's decision at today's close
@@ -106,8 +108,10 @@ def simulate(score, trend, evidence, stress, ret, vol, cls, rules, start, mode="
                 cov = np.zeros((N, N)); cov[np.ix_(held, held)] = k.T @ k / len(k)
             rr = rules if mode == "model" else {**rules, "limits": {**rules["limits"], "max_names": 10_000}}
             tgt = size(calls, np.nan_to_num(sc, nan=0), vy, cov, cls, rr, x)
-            small = np.abs(tgt - w) < 0.0025          # ignore dust
+            small = (np.abs(tgt - w) < band) & ((tgt > 0) | (w == 0))   # skip small trades, but always finish an exit
             pending = np.where(small, w, tgt)
+            if pending.sum() > rules["limits"]["max_gross"]:
+                pending *= rules["limits"]["max_gross"] / pending.sum()
             log[t] = calls
     return dict(pnl=pnl[start:], turnover=turn[start:], gross=gross[start:], calls=log, weights=w, pending=pending)
 
@@ -123,28 +127,31 @@ def backtest(model, market, trend, vol, regime, rules, placebos=100, seed=11):
     S, Tr = model.score.values[:, use], trend.reindex(columns=cols).values[:, use]
     ret, V = market.ret.values[:, use], vol.values[:, use]
     ev, st = model.evidence_t.values, regime["stress"].fillna(0.5).values
-    days = (idx.weekday == 2)
-    kw = dict(evidence=ev, stress=st, ret=ret, vol=V, cls=cls, rules=rules, start=start, days=days)
+    days = (idx.day_of_week == 2)
+    tb = market.macro["DTB3"].ffill().fillna(0).clip(lower=0) / 100 / 252 if "DTB3" in market.macro else pd.Series(0.0, idx)
+    kw = dict(cash=tb.values, evidence=ev, stress=st, ret=ret, vol=V, cls=cls, rules=rules, start=start, days=days)
     sim = simulate(S, Tr, **kw)
     ben = simulate(S, Tr, mode="benchmark", **kw)
     d = idx[start:]
     r, b = pd.Series(sim["pnl"], d), pd.Series(ben["pnl"], d)
     spy = np.expm1(market.ret["SPY"]).reindex(d).fillna(0) if "SPY" in cols else None
     bond = np.expm1(market.ret["IEF"]).reindex(d).fillna(0) if "IEF" in cols else None
-    out = dict(start=str(d[0].date()), end=str(d[-1].date()), strategy=perf(r), benchmark=perf(b),
+    out = dict(start=str(d[0].date()), end=str(d[-1].date()), strategy=perf(r, tb), benchmark=perf(b, tb),
                turnover=float(sim["turnover"].sum() / max(len(d) / 252, 1e-9)), avg_exposure=float(sim["gross"].mean()))
     if spy is not None:
-        out["spy"] = perf(spy)
+        out["spy"] = perf(spy, tb)
         if bond is not None:
-            out["sixty_forty"] = perf(0.6 * spy + 0.4 * bond)
-    out["vs_benchmark"] = boot_sharpe_diff(r, b)
-    out["deflated_sharpe"] = deflated_sharpe(r, trials=30)
+            out["sixty_forty"] = perf(0.6 * spy + 0.4 * bond, tb)
+    x = tb.reindex(d)
+    out["vs_benchmark"] = boot_sharpe_diff(r - x, b - x)
+    out["deflated_sharpe"] = deflated_sharpe(r - x, trials=30)
     # placebo test: give each asset some other asset's scores. Skill should vanish.
     rng, fake = np.random.default_rng(seed), []
     for _ in range(placebos):
         p = rng.permutation(S.shape[1])
         X = np.where(np.isfinite(S), np.nan_to_num(S[:, p], nan=50.0), np.nan)
         q = simulate(X, Tr[:, p], **kw)["pnl"]
+        q = q - x.values
         fake.append(q.mean() / q.std() * np.sqrt(252) if q.std() > 0 else 0.0)
     out["placebo"] = dict(n=placebos, median=float(np.median(fake)) if fake else 0,
                           beaten=float(np.mean(out["strategy"]["sharpe"] > np.array(fake))) if fake else 0)

@@ -36,15 +36,17 @@ def bh(p, q=0.10):
     return keep
 
 
-def perf(r: pd.Series, freq=252) -> dict:
+def perf(r: pd.Series, rf=0.0, freq=252) -> dict:
+    """Return and risk. Sharpe and Sortino are measured above what cash was paying."""
     r = r.dropna()
+    x = r - (rf.reindex(r.index).fillna(0) if isinstance(rf, pd.Series) else rf)
     if len(r) < 20:
         return dict(cagr=0, vol=0, sharpe=0, sortino=0, maxdd=0, total=0, years=0)
     eq = (1 + r).cumprod()
     dd = eq / eq.cummax() - 1
-    vol = r.std() * np.sqrt(freq)
-    down = np.sqrt((r.clip(upper=0) ** 2).mean()) * np.sqrt(freq)
-    ann = r.mean() * freq
+    vol = x.std() * np.sqrt(freq)
+    down = np.sqrt((x.clip(upper=0) ** 2).mean()) * np.sqrt(freq)
+    ann = x.mean() * freq
     years = len(r) / freq
     return dict(cagr=float(eq.iloc[-1] ** (1 / years) - 1), vol=float(vol), sharpe=float(ann / vol) if vol > 1e-9 else 0.0,
                 sortino=float(ann / down) if down > 1e-9 else 0.0, maxdd=float(dd.min()), total=float(eq.iloc[-1] - 1),

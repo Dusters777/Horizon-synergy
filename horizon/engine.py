@@ -53,7 +53,7 @@ def _season_table(market, A, rules):
         return out
     top = p.idxmax(axis=1)
     names = [s for s in ("SPY", "QQQ", "EEM", "TLT", "IEF", "HYG", "GC=F", "SI=F", "HG=F", "CL=F", "XLE", "XLK", "XLU", "GDX", "BTC-USD") if s in y]
-    wk = y.index[y.index.weekday == 2]
+    wk = y.index[y.index.day_of_week == 2]
     for q in p:
         k = [d for d in wk if top.get(d) == q]
         g = y.loc[k, names]
@@ -81,7 +81,13 @@ def run(market, rules, root=ROOT, out_dir=None, headlines=True, placebos=100, wr
     score, trend = model.score.iloc[-1], A["trend"].iloc[-1]
     prev = _previous(out_dir)
     was = np.array([(bt or {}).get("last_long", {}).get(c, False) for c in cols])
-    ev_t = float(model.evidence_t.iloc[-1])
+    ic_m, ic_t, ic_n = nw_t(model.oos_ic.values)
+    grade, etext, trust = explain.evidence_text(ic_t, ic_m, ic_n / 4.2, model.start, (bt or {}).get("summary"))
+    ev_t = float(model.evidence_t.iloc[-1]) if trust else 0.0        # no Strong calls until it has beaten the simple alternative
+    score = score.copy()
+    lev = {s: meta.at[s, "parent"] for s in cols if meta.at[s, "leverage"] != 1 and meta.at[s, "parent"] in cols}
+    for s, par in lev.items():                                       # a 2x fund is a bet on its parent, so it takes the parent's score
+        score[s] = score[par]
     calls = risk.decide(score.values, trend.reindex(cols).values, was, ev_t, rules)
     okay = A["ok"].iloc[-1]
     stress = float(np.nan_to_num(A["regime"]["stress"].ffill(limit=10).iloc[-1], nan=.5))
@@ -103,7 +109,8 @@ def run(market, rules, root=ROOT, out_dir=None, headlines=True, placebos=100, wr
         if old:
             blocked = ["no fresh price"]
         inv = bool(meta.at[s, "invert"])
-        contrib = {k: float(model.contrib[j, -1, i] / model.scale[-1]) if np.isfinite(model.scale[-1]) else 0.0
+        src = cols.index(lev.get(s, s))
+        contrib = {k: float(model.contrib[j, -1, src] / model.scale[-1]) if np.isfinite(model.scale[-1]) else 0.0
                    for j, k in enumerate(model.names)}
         pro, con = explain.reasons(contrib)
         good = okay[s] and not old and model.start is not None
@@ -117,7 +124,8 @@ def run(market, rules, root=ROOT, out_dir=None, headlines=True, placebos=100, wr
             note = f"The score is high but the trend is still falling ({tr:.0f}), so the rules say wait for it to turn."
         why = note if not good else explain.sentence(meta.at[s, "name"], call, sc, pro, con, note)
         if good and meta.at[s, "leverage"] > 1:
-            why += f" This is a {int(meta.at[s, 'leverage'])}x daily fund, which loses value in choppy markets even when the metal goes nowhere."
+            why += (f" The score is for {meta.at[lev[s], 'name'].lower()} itself." if s in lev else "") + \
+                f" This {int(meta.at[s, 'leverage'])}x daily fund also loses value in choppy markets."
         b = next((b for b in cal if sc is not None and b["lo"] <= sc < b["hi"] + (b["hi"] == 100)), None)
         r = lambda n: finite(px.iloc[-1] / px.iloc[-1 - n] - 1) if len(px) > n else None
         step = px.iloc[-252:]
@@ -137,8 +145,6 @@ def run(market, rules, root=ROOT, out_dir=None, headlines=True, placebos=100, wr
     wild = [a["symbol"] for a in assets if not a["watch"] and a["leverage"] == 1 and a["call"] in ("STRONG BUY", "BUY")][:10]
     avoid = [a["symbol"] for a in reversed([a for a in assets if not a["watch"] and a["call"] in ("REDUCE", "SELL")])][:5]
 
-    ic_m, ic_t, ic_n = nw_t(model.oos_ic.values)
-    grade, etext = explain.evidence_text(ic_t, ic_m, ic_n / 4.2, model.start)
     past = {a["symbol"]: a["call"] for a in prev.get("assets", [])} if prev else {}
     names = dict(meta["name"])
     d = dict(
@@ -169,8 +175,10 @@ def run(market, rules, root=ROOT, out_dir=None, headlines=True, placebos=100, wr
                     gbm=dict(used=bool(model.gbm_votes[-1]), ic=finite(nw_t(model.ic_gbm)[0]) if hasattr(model, "ic_gbm") else None,
                              t=finite(nw_t(model.ic_gbm)[1], 2) if hasattr(model, "ic_gbm") else None,
                              linear_ic=finite(nw_t(np.where(np.isfinite(model.ic_gbm), model.ic_lin, np.nan))[0]) if hasattr(model, "ic_gbm") else None),
-                    pairs=dict(pairs=pr["pairs"], tested=pr["tested"], avg_corr=finite(pr["avg_corr"], 2), record=pr["record"],
+                    pairs=dict(pairs=pr["pairs"], tested=pr["tested"], avg_corr=finite(pr["avg_corr"], 2), record={**pr["record"], "verdict": explain.pairs_text(pr["record"])},
                                curve=_curve(pr["curve"].to_frame("pairs")) if len(pr["curve"]) else None))
+    for p in pr["pairs"]:
+        p["names"] = [names[p["y"]], names[p["x"]]]
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, x in (("signals", d), ("research", research), ("returns", returns)):
         (out_dir / f"{name}.json").write_text(json.dumps(_plain(x), separators=(",", ":"), allow_nan=False))

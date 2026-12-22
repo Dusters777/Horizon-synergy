@@ -29,10 +29,10 @@ def load_assets(path=None) -> pd.DataFrame:
     bad = set(df["class"]) - set(CLASSES)
     if bad:
         raise ValueError(f"unknown asset class: {bad}")
-    for col, default in (("watch", False), ("invert", False), ("leverage", 1)):
+    for col, default in (("watch", False), ("invert", False), ("managed", False), ("leverage", 1)):
         df[col] = df[col].fillna(default) if col in df else default
-    df["watch"], df["invert"] = df["watch"].astype(bool), df["invert"].astype(bool)
-    for col in ("cot", "wiki", "chain", "cg", "group"):
+    df = df.astype({"watch": bool, "invert": bool, "managed": bool})
+    for col in ("cot", "wiki", "chain", "cg", "group", "parent"):
         df[col] = df[col].where(df[col].notna(), None) if col in df else None
     return df
 

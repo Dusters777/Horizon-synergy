@@ -37,7 +37,7 @@ def test_brakes(rules):
 def test_trades_fill_the_day_after_the_signal(rules):
     """A signal on Wednesday must not earn Wednesday's or Thursday's return."""
     idx = pd.bdate_range("2024-01-01", periods=30)
-    ret = np.zeros((30, 1)); t = int(np.where(idx.weekday == 2)[0][0])
+    ret = np.zeros((30, 1)); t = int(np.where(idx.day_of_week == 2)[0][0])
     ret[t:t + 2] = 0.5
     score = np.full((30, 1), 95.0)
     r = risk.simulate(score, np.full((30, 1), 80.0), np.full(30, 3.0), np.zeros(30), np.log1p(ret), np.full((30, 1), .01),
@@ -45,16 +45,32 @@ def test_trades_fill_the_day_after_the_signal(rules):
     assert r["pnl"].max() <= 0 and r["gross"][t + 1] > 0
 
 
-def test_managed_currency_is_not_scored(noise):
+def test_managed_and_jittery_prices_are_not_scored(noise):
     from horizon.features import ewvol
     from horizon.model import eligibility
     rng = np.random.default_rng(1)
     m = noise.upto(noise.dates[-1])
-    m.close = m.close.copy()
-    m.close["A10"] = 1 / 1310.0 * np.exp(rng.normal(size=len(m.dates)) * .002)     # jitters around an official rate
+    m.close, m.meta = m.close.copy(), m.meta.copy()
+    m.close["A10"] = 1 / 1310.0 * np.exp(rng.normal(size=len(m.dates)) * .002)     # noise around one level
+    m.meta.loc["A11", "managed"] = True
     ok, why = eligibility(m, ewvol(m.ret), {"min_history_days": 300, "max_stale_days": 5, "max_flat_share": .4, "max_vol": 2.0})
-    assert not ok["A10"].iloc[-1] and why["price is set by a government, not a market"]["A10"].iloc[-1]
-    assert ok["GC=F"].iloc[-1]
+    assert not ok["A10"].iloc[-1] and not ok["A11"].iloc[-1] and ok["GC=F"].iloc[-1]
+
+
+def test_official_rates_are_marked():
+    a = load_assets()
+    assert a.managed[["IQD=X", "VES=X", "VND=X"]].all() and not a.managed["MXN=X"]
+    lev = a[a.leverage != 1]
+    assert lev.parent.isin(a.index).all()
+
+
+def test_grade_needs_money_not_just_rankings():
+    bt = dict(start="2009-01-01", strategy=dict(cagr=.05, maxdd=-.1), benchmark=dict(cagr=.06, maxdd=-.16),
+              vs_benchmark=dict(p_better=.5), placebo=dict(beaten=.99))
+    assert explain.evidence_text(5, .05, 200, 1, bt)[0::2] == ("UNPROVEN", False)
+    bt["vs_benchmark"]["p_better"] = .99
+    assert explain.evidence_text(5, .05, 200, 1, bt)[0::2] == ("STRONG", True)
+    assert explain.evidence_text(.5, .05, 200, 1, bt)[0::2] == ("NONE", False)
 
 
 def test_glitches_are_removed_but_real_crashes_stay():

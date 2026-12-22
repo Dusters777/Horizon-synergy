@@ -36,6 +36,8 @@ eligibility:                # an asset must pass all of these before it can be s
   max_flat_share: 0.40      # share of days with no price change: above this, the price is administered
   max_vol: 2.00             # yearly volatility above 200% = lottery ticket, veto
 
+min_trade: 0.01             # skip trades smaller than 1% of the portfolio; they cost more than they add
+
 costs_bps:                  # one-way trading cost assumed in every backtest
   equity: 8
   index: 4

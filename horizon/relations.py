@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from scipy.stats import norm
+from scipy.stats import t as tdist
 
 from .stats import bh
 
@@ -50,26 +50,35 @@ def shocks(market, win=21) -> pd.DataFrame:
 
 
 def _event_t(E, Y, lag):
-    """Mean outcome after events minus the usual outcome, with overlap-aware t-stats. Vectorised over assets."""
+    """Average outcome after an event minus the usual outcome.
+
+    A shock lasts for weeks, and so does its aftermath. Ten weekly readings of one oil spike are ONE piece of evidence,
+    so readings are grouped into separate episodes and the test counts episodes.
+    """
     ok = np.isfinite(Y)
-    e = E[:, None] & ok
-    n = e.sum(0)
+    rows = np.where(E)[0]
+    N = Y.shape[1]
+    none = (np.zeros(N), np.zeros(N), np.zeros(N, int), np.ones(N))
+    if len(rows) < 2:
+        return none
+    starts = np.r_[0, np.where(np.diff(rows) > lag)[0] + 1]
     base = np.where(ok, Y, 0).sum(0) / np.maximum(ok.sum(0), 1)
-    U = np.where(e, Y - base, 0.0)
+    e = ok[rows]
+    n = e.sum(0)
+    U = np.where(e, Y[rows] - base, 0.0)
     diff = U.sum(0) / np.maximum(n, 1)
-    U = np.where(e, Y - base - diff, 0.0)
-    v = (U ** 2).sum(0)
-    for k in range(1, lag + 1):
-        v = v + 2 * (1 - k / (lag + 1)) * (U[k:] * U[:-k]).sum(0)
-    # never let overlap correction claim more certainty than plain independence would
-    v = np.maximum(v, (U ** 2).sum(0))
-    t = np.where((n >= 15) & (v > 0), diff * n / np.sqrt(np.maximum(v, 1e-12)), 0.0)
-    return diff, t, n, base
+    S = np.add.reduceat(np.where(e, U - diff, 0.0), starts, axis=0)
+    G = (np.add.reduceat(e.astype(int), starts, axis=0) > 0).sum(0)
+    v = (S ** 2).sum(0) * G / np.maximum(G - 1, 1)
+    good = (G >= 3) & (v > 0)
+    t = np.where(good, diff * n / np.sqrt(np.where(good, v, 1)), 0.0)
+    p = np.where(good, 2 * tdist.sf(np.abs(t), np.maximum(G - 1, 1)), 1.0)
+    return diff, t, G, p
 
 
 def lab(market, vol, ok, threshold=1.25, horizons=(21, 63), split=0.70, q=0.10):
     idx, cols = market.dates, list(market.close)
-    wk = np.where(idx.weekday == 2)[0]
+    wk = np.where(idx.day_of_week == 2)[0]
     Z = shocks(market)
     lp = np.log(market.close)
     keep = [c for c in cols if market.meta.at[c, "leverage"] == 1]
@@ -84,18 +93,17 @@ def lab(market, vol, ok, threshold=1.25, horizons=(21, 63), split=0.70, q=0.10):
             z = Z[k].values[wk]
             for sign, word in ((1, "jumps"), (-1, "drops")):
                 E = (np.nan_to_num(z) * sign > threshold)
-                d1, t1, n1, _ = _event_t(E[:cut - gap], fwd[:cut - gap], lag)
-                d2, t2, n2, _ = _event_t(E[cut:], fwd[cut:], lag)
+                d1, t1, n1, p1 = _event_t(E[:cut - gap], fwd[:cut - gap], lag)
+                d2, t2, n2, p2 = _event_t(E[cut:], fwd[cut:], lag)
                 for i, c in enumerate(keep):
-                    if n1[i] >= 20 and n2[i] >= 8:
-                        rows.append((k, word, sign, c, h, d1[i], t1[i], n1[i], d2[i], t2[i], n2[i]))
-    H = pd.DataFrame(rows, columns="driver word sign asset h d1 t1 n1 d2 t2 n2".split())
+                    if n1[i] >= 8 and n2[i] >= 4:
+                        rows.append((k, word, sign, c, h, d1[i], t1[i], n1[i], p1[i], d2[i], t2[i], n2[i], p2[i]))
+    H = pd.DataFrame(rows, columns="driver word sign asset h d1 t1 n1 p1 d2 t2 n2 p2".split())
     if H.empty:
         return dict(tested=0, survived_first=0, confirmed=0, expected_false=0, findings=[]), Z
-    H["p1"] = 2 * norm.sf(H.t1.abs())
     H["pass1"] = bh(H.p1.values, q)
     # the holdout is judged once, only for survivors, in the direction already claimed
-    H["p2"] = norm.sf(H.t2 * np.sign(H.d1))
+    H["p2"] = np.where(np.sign(H.d2) == np.sign(H.d1), H.p2 / 2, 1 - H.p2 / 2)
     H["confirmed"] = False
     s = H.index[H.pass1]
     H.loc[s, "confirmed"] = bh(H.loc[s, "p2"].values, q)
