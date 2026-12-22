@@ -81,6 +81,14 @@ def test_glitches_are_removed_but_real_crashes_stay():
     assert len(data.clean(f([10, 10, -37, 9, 10, 10]))) == 5
 
 
+def test_late_crypto_bar_uses_the_weekend_price():
+    meta = pd.DataFrame({"class": ["crypto", "equity"], "invert": False}, index=["C", "E"])
+    f = lambda idx, v: pd.DataFrame({k: v for k in ("High", "Low", "Close", "Volume")}, idx, dtype=float)
+    fri, sun, mon = pd.to_datetime(["2026-12-18", "2026-12-20", "2026-12-21"])
+    out, seen = data.assemble(meta, {"C": f([fri, sun], [100, 90]), "E": f([fri, mon], [10, 11])})
+    assert out["Close"].at[mon, "C"] == 90 and seen["C"] == sun
+
+
 def test_pairs_need_a_real_tie():
     rng = np.random.default_rng(4)
     x = np.cumsum(rng.normal(size=504) * .012)

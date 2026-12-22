@@ -22,3 +22,4 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install --quiet -e ".[dev]"
       - run: pytest -q
+      - run: node --test "tests/*.test.mjs"

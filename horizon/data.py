@@ -179,6 +179,10 @@ def assemble(meta, raw):
                               "Volume": x["Volume"]})
         x["High"], x["Low"] = x[["High", "Close"]].max(axis=1), x[["Low", "Close"]].min(axis=1)
         last_seen[s] = x.index[-1]
+        if meta.at[s, "class"] == "crypto":     # if Monday's bar is late, Sunday's price is the best one, not Friday's
+            days = pd.date_range(x.index[0], x.index[-1] + pd.Timedelta(days=2))
+            px = x[["High", "Low", "Close"]].reindex(days).ffill(limit=3)
+            x = px.join(x["Volume"])
         frames[s] = x
     if not frames:
         raise RuntimeError("No prices from any source. Nothing to analyse.")
