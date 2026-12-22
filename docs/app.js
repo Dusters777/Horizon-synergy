@@ -1,6 +1,7 @@
-import { $, h, s, num, pct, plain, money, price, day, hint, unhint, lines, bars, trace } from "./ui.js?v=5";
-import { start } from "./scene.js?v=5";
-import { touchOdds, usd, portfolio, advise, toCsv, fromCsv, fromHydra, NAMES } from "./calc.js?v=5";
+import { $, h, s, num, pct, plain, money, price, day, hint, unhint, lines, bars, trace } from "./ui.js?v=6";
+import { start } from "./scene.js?v=6";
+import { limb, world, glow } from "./space.js?v=6";
+import { touchOdds, usd, portfolio, advise, toCsv, fromCsv, fromHydra, NAMES } from "./calc.js?v=6";
 
 const REPO = "Dusters777/Horizon-synergy";
 const RAW = `https://raw.githubusercontent.com/${REPO}/data/`;
@@ -11,7 +12,7 @@ const live = {};                   // symbol -> { p, d1, src }
 const PAGES = { today: "Today", watchlist: "Watchlist", portfolio: "Portfolio", economy: "Economy", ripples: "Ripples", pairs: "Pairs", proof: "Proof" };
 
 /* ---------- your own data, kept only in this browser ---------- */
-const blank = { on: [], off: [], targets: {}, prices: {}, holdings: [], cash: 0, theme: null, motion: null };
+const blank = { on: [], off: [], targets: {}, prices: {}, holdings: [], cash: 0, theme: null, motion: null, world: "sea" };
 let my = { ...blank };
 try { my = { ...blank, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { /* private window: works, but will not be remembered */ }
 const target = a => (Object.hasOwn(my.targets, a.symbol) ? my.targets[a.symbol] : a.target) || null;      // US dollars each
@@ -77,6 +78,7 @@ const byHand = a => a.price == null && !a.dex;            // no feed anywhere, s
 const priceCell = a => (byHand(a) ? h("input", { class: "target", inputmode: "decimal", "data-k": "p" + a.symbol, "aria-label": `Price for ${a.name}, US dollars`, placeholder: "Your price", value: my.prices[a.symbol] ?? "", onchange: e => { const v = Number(String(e.target.value).replace(/[$,\s]/g, "")); if (v > 0) my.prices[a.symbol] = v; else delete my.prices[a.symbol]; save(); redraw(); } }) : price(dollars(a)));
 const distance = a => { const t = target(a), p = dollars(a); return !t || !p ? "\u2013" : t / p > 11 ? h("span", { class: "up" }, `${Math.round(t / p).toLocaleString()}x`) : move(t / p - 1); };
 
+const orbit = () => my.world === "space";
 /* ---------- shared pieces ---------- */
 const title = c => c.toLowerCase().replace(/^./, x => x.toUpperCase());
 const tag = c => h("span", { class: "call " + ({ "STRONG BUY": "for strong", BUY: "for", REDUCE: "against", SELL: "against", "NOT SCORED": "off" }[c] || "") }, title(c));
@@ -97,31 +99,33 @@ const namecell = a => h("td", null, h("button", { class: "link", type: "button",
 const go = a => ({ class: "go", onclick: e => { if (!e.target.closest("button,input,a")) open(a.symbol); } });
 const star = a => h("button", { class: "btn small", type: "button", "aria-label": `${mine(a) ? "Remove" : "Add"} ${a.name} ${mine(a) ? "from" : "to"} watchlist`, onclick: () => { toggle(a); draw(); } }, mine(a) ? "Remove" : "Watch");
 
-/** Every scored asset as a light above or below the waterline. Drawn over the living sea, so it takes its measurements. */
-function horizon(list, W, H, top, line, bottom) {
+/** Every scored asset as a light above or below the horizon. Drawn over the living scene, so it takes its measurements.
+ *  `fall` says how far the horizon has dropped at x: nothing at sea, the curve of the planet from orbit. */
+function horizon(list, W, H, top, line, bottom, fall = () => 0) {
   const small = W < 700, P = small ? 26 : Math.max(70, (W - 1400) / 2 + 60);
-  const X = t => P + t / 100 * (W - 2 * P), Y = v => (v >= 50 ? line - 14 - (v - 50) / 50 * (line - 14 - top) : line + 16 + (50 - v) / 50 * (bottom - line - 16));
+  const X = t => P + t / 100 * (W - 2 * P), at = (v, x) => { const l = line + fall(x); return v >= 50 ? l - 14 - (v - 50) / 50 * (l - 14 - top) : l + 16 + (50 - v) / 50 * (bottom - l - 16); }, Ya = a => at(a.score, X(a.trend));
   const pts = list.filter(a => a.score != null && a.trend != null).sort((a, b) => b.score - a.score);
   const boxes = [], hits = (x, y, w) => boxes.some(b => x < b[0] + b[2] && x + w > b[0] && Math.abs(y - b[1]) < 18);
-  pts.forEach(a => boxes.push([X(a.trend) - 8, Y(a.score) + 4, 16]));
+  pts.forEach(a => boxes.push([X(a.trend) - 8, Ya(a) + 4, 16]));
   const edge = small ? 20 : P - 10;
-  boxes.push([edge, line - 6, 130], [edge, line + 27, small ? 52 : 100], [W - edge - 100, line + 27, 100], [edge, bottom + 34, 170], [W - edge - 130, bottom + 34, 130]);
+  // the notes lie along the horizon, so they lean with it
+  const note = (text, x, w, dy, end) => { const m = x + (end ? -w : w) / 2, y = line + fall(m) + dy, a = Math.atan((fall(m + 20) - fall(m - 20)) / 40) * 180 / Math.PI; boxes.push([m - w / 2, y + 4, w]); return s("text", { class: "axis-note", x: m, y, "text-anchor": "middle", transform: a ? `rotate(${a.toFixed(2)} ${m.toFixed(1)} ${y.toFixed(1)})` : null }, text); };
+  const notes = [note(small ? "Favored" : "Favored, above 50", edge, small ? 52 : 118, -10), note(small ? "Falling" : "Trend falling", edge, small ? 48 : 80, 23), note(small ? "Rising" : "Trend rising", W - edge, small ? 44 : 78, 23, true)];
+  boxes.push( [edge, bottom + 34, 170], [W - edge - 130, bottom + 34, 130]);
   const label = {};
   [...pts].sort((a, b) => (mine(b) - mine(a)) || Math.abs(b.score - 50) - Math.abs(a.score - 50)).forEach(a => {
-    const w = a.name.length * 7.6 + 6, x = X(a.trend), y = Y(a.score) + 5;
+    const w = a.name.length * 7.6 + 6, x = X(a.trend), y = Ya(a) + 5;
     for (const [lx, anchor] of [[x + 13, "start"], [x - 13 - w, "end"]]) {
       if (lx > 4 && lx + w < W - 4 && !hits(lx, y, w)) { boxes.push([lx, y, w]); label[a.symbol] = [anchor === "start" ? x + 13 : x - 13, y, anchor]; break; }
     }
   });
   const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "group", "aria-label": "Every asset by opportunity score, up and down, and trend, left to right" },
     s("defs", null, s("radialGradient", { id: "glow" }, s("stop", { offset: "0", "stop-color": "#fff", "stop-opacity": .95 }), s("stop", { offset: ".28", "stop-color": "#e3f1fb", "stop-opacity": .38 }), s("stop", { offset: "1", "stop-color": "#bfe0f5", "stop-opacity": 0 }))),
-    s("text", { class: "axis-note", x: edge, y: line - 10 }, small ? "Favored" : "Favored, above 50"),
-    s("text", { class: "axis-note", x: edge, y: line + 23 }, small ? "Falling" : "Trend falling"),
-    s("text", { class: "axis-note", x: W - edge, y: line + 23, "text-anchor": "end" }, small ? "Rising" : "Trend rising"),
+    notes,
     pts.map((a, i) => {
-      const x = X(a.trend), y = Y(a.score), l = label[a.symbol], up = a.score >= 50, own = mine(a);
-      const g = s("g", { class: "dot" + (own ? "" : " other"), tabindex: 0, role: "button", style: { "--dy": line - y + "px", "--i": i % 40 }, "aria-label": `${a.name}: ${title(a.call)}, score ${a.score.toFixed(0)}, trend ${a.trend.toFixed(0)}` },
-        s("line", { class: "fall", x1: x, x2: x, y1: y, y2: line }),
+      const x = X(a.trend), y = Ya(a), sea = line + fall(x), l = label[a.symbol], up = a.score >= 50, own = mine(a);
+      const g = s("g", { class: "dot" + (own ? "" : " other"), tabindex: 0, role: "button", style: { "--dy": sea - y + "px", "--i": i % 40 }, "aria-label": `${a.name}: ${title(a.call)}, score ${a.score.toFixed(0)}, trend ${a.trend.toFixed(0)}` },
+        s("line", { class: "fall", x1: x, x2: x, y1: y, y2: sea }),
         s("circle", { cx: x, cy: y, r: 15, fill: "transparent" }),
         up && s("circle", { "pointer-events": "none", cx: x, cy: y, r: own ? 26 : 17, fill: "url(#glow)", opacity: own ? .95 : .7 }),
         s("circle", { class: "halo", cx: x, cy: y, r: 34, fill: "url(#glow)" }),
@@ -135,7 +139,7 @@ function horizon(list, W, H, top, line, bottom) {
       g.addEventListener("pointerleave", unhint); g.addEventListener("blur", unhint);
       return g;
     }));
-  return { svg, lights: pts.filter(a => a.score >= 50).map(a => ({ x: X(a.trend), y: Y(a.score), s: mine(a) ? .75 : .34 })), count: pts.length };
+  return { svg, lights: pts.filter(a => a.score >= 50).map(a => ({ x: X(a.trend), y: Ya(a), s: mine(a) ? .75 : .34 })), count: pts.length };
 }
 
 /** What the sky is showing, in numbers. The same figures drive the picture and the words under it. */
@@ -162,9 +166,9 @@ pages.today = () => {
     h("h1", null, head + "."),
     h("p", { class: "lede" }, "Height is the opportunity score: what the model expects over the next month compared with a typical asset. Left to right is the trend: where the price has been heading. They often disagree, and that is worth knowing."),
     seg({ mine: "My watchlist", wild: "Wildcards", all: "Everything" }, view, k => { view = k; draw(true); }),
-    h("div", { class: "sky-note" }, h("p", null, h("b", null, h("span", { class: "day" }, "Sun"), h("span", { class: "night" }, "Moon"), `: ${plain(sky.breadth)} of assets are favored. `), "It climbs as more of the market does well."),
-      h("p", null, h("b", null, `Sea: stress is ${sky.stress >= .8 ? "high" : sky.stress >= .6 ? "raised" : sky.stress >= .35 ? "normal" : "low"}. `), "The waves roughen as markets worry."),
-      h("p", null, h("b", null, `Air: the season is ${sky.clear >= .6 ? "clear" : sky.clear >= .4 ? "fairly clear" : "unclear"}. `), "Haze thickens when the economy has no clear direction.")),
+    h("div", { class: "sky-note" }, h("p", null, h("b", null, h("span", { class: "day" }, "Sun"), h("span", { class: "night" }, "Moon"), `: ${plain(sky.breadth)} of assets are favored. `), "It climbs as more of the market does well. ", h("span", { class: "tap" }, orbit() ? "Tap it to return to the ocean." : "Tap it to leave the planet.")),
+      h("p", null, h("b", null, `${orbit() ? "Storms" : "Sea"}: stress is ${sky.stress >= .8 ? "high" : sky.stress >= .6 ? "raised" : sky.stress >= .35 ? "normal" : "low"}. `), orbit() ? "Cyclones and lightning build as markets worry." : "The waves roughen as markets worry."),
+      h("p", null, h("b", null, `${orbit() ? "Aurora" : "Air"}: the season is ${sky.clear >= .6 ? "clear" : sky.clear >= .4 ? "fairly clear" : "unclear"}. `), orbit() ? "It brightens when the economy has no clear direction." : "Haze thickens when the economy has no clear direction.")),
     h("section", { class: "brief" }, d.briefing_ai ? h("div", { class: "lead" }, h("h3", null, "Today's briefing"), h("p", null, d.briefing_ai)) : null,
       d.briefing.map(b => h("div", null, h("h3", null, b.title), h("p", null, b.title === "On your watchlist" ? yours(scored) : b.text)))),
     h("section", null, h("h2", null, "Wildcards"), h("p", { class: "note" }, "The engine's highest scores outside the default watchlist. A high score means it is expected to do better than the typical asset, not that it is sure to rise."),
@@ -385,7 +389,7 @@ function ripplefield(x) {
       g.addEventListener("click", () => open(n.asset)); g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(n.asset); } });
       g.addEventListener("pointermove", e => hint(e.clientX, e.clientY, h("div", null, h("b", null, name)), h("div", null, `Last five years ${num(n.corr, 2)}. The five before that ${n.before == null ? "unknown" : num(n.before, 2)}.`))); g.addEventListener("pointerleave", unhint);
       return g; }),
-    s("circle", { cx, cy, r: small ? 34 : 46, fill: "var(--ink)" }), x.label.split(" ").length > 1 && x.label.length > 9 ? x.label.split(/ (?=\S+$)/).map((t, i) => s("text", { x: cx, y: cy - 3 + i * 17, "text-anchor": "middle", style: { fill: "var(--page)", "font-size": small ? "12.5px" : "14.5px", "font-weight": 580 } }, t)) : s("text", { x: cx, y: cy + 6, "text-anchor": "middle", style: { fill: "var(--page)", "font-size": small ? "15px" : "17px", "font-weight": 580 } }, x.label)),
+    s("circle", { class: "hub", cx, cy, r: small ? 34 : 46, fill: "var(--ink)" }), x.label.split(" ").length > 1 && x.label.length > 9 ? x.label.split(/ (?=\S+$)/).map((t, i) => s("text", { x: cx, y: cy - 3 + i * 17, "text-anchor": "middle", style: { fill: "var(--page)", "font-size": small ? "12.5px" : "14.5px", "font-weight": 580 } }, t)) : s("text", { x: cx, y: cy + 6, "text-anchor": "middle", style: { fill: "var(--page)", "font-size": small ? "15px" : "17px", "font-weight": 580 } }, x.label)),
     h("p", { class: "note", style: { "margin-top": "14px" } }, "Closer to the center means a tighter link. Solid dots held up over the five years before too. Hollow dots are new or unstable links, so do not lean on them."));
 }
 
@@ -485,8 +489,8 @@ function open(sym) {
 /* ---------- frame ---------- */
 const here = () => (PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "today");
 const stage = $("#stage"), hero = $("#hero"), plot = $("#plot"), body = $("#body"), root = $("#main");
-const scene = start($("#sea"), stage);
-let settled = 0;
+const scene = start($("#sea"), stage, my.world);
+let settled = 0, side = "light";
 function draw(fresh = false) {
   const k = here();
   $("#nav").replaceChildren(...Object.entries(PAGES).map(([a, b]) => h("a", { href: "#" + a, "aria-current": a === k ? "page" : null }, b)));
@@ -510,10 +514,11 @@ function caption(where) {
 function layout() {
   if (!D.signals) return;
   const k = here(), W = stage.clientWidth, small = W < 700, end = hero.offsetTop + hero.offsetHeight, w = weather(), at = Object.keys(PAGES).indexOf(k);
-  let H, line;
+  let H, line, drop = () => 0;
   if (k === "today") {
     H = Math.max(Math.min(innerHeight, 1080), end + (small ? 500 : 560)); line = end + (H - end - 46) * .5;
-    const c = horizon(stars, W, H, end + 26, line, H - (W < 1240 ? 80 : 58));
+    if (orbit()) { const { alt } = world(k, W, H, line, 0); drop = x => -700 * limb((x - W / 2) / 700, alt); }
+    const c = horizon(stars, W, H, end + 26, line, H - (W < 1240 ? 80 : 58), drop);
     plot.replaceChildren(c.count ? c.svg : ""); scene.lights(c.lights);
   } else {
     // on narrow screens the sun would sit behind the words, so the sea starts lower
@@ -521,8 +526,10 @@ function layout() {
   stage.style.height = H + "px"; stage.style.setProperty("--at", (line / H * 100).toFixed(2) + "%");
   const sunX = small ? .30 : .20 + at * .026;
   // only seen where the browser cannot draw the live sky
-  stage.classList.toggle("plain", !scene.ok); stage.style.setProperty("--sx", (50 + sunX * 100).toFixed(1) + "%"); stage.style.setProperty("--sy", (line - w.sunY * 700).toFixed(0) + "px");
-  scene.set({ line: line / H, sunY: w.sunY, chop: w.chop, haze: w.haze, sunX, night: document.documentElement.dataset.theme === "dark" ? 1 : 0 });
+  stage.classList.toggle("plain", !scene.ok); stage.style.setProperty("--sx", (50 + sunX * 100).toFixed(1) + "%"); stage.style.setProperty("--sy", (line + drop(W * (.5 + sunX)) - w.sunY * 700).toFixed(0) + "px");
+  stage.style.setProperty("--round", (W * W / 8 / Math.max(drop(0), 1)).toFixed(0) + "px"); document.documentElement.style.setProperty("--glow", glow(k));
+  $("#sun").hidden = k !== "today";
+  scene.set({ line: line / H, sunY: w.sunY, chop: w.chop, haze: w.haze, sunX, night: side === "dark" ? 1 : 0, ...world(k, W, H, line, side === "dark") });
   bar();
 }
 const bar = () => $(".top").classList.toggle("solid", scrollY > stage.offsetHeight - 96);
@@ -537,9 +544,27 @@ function refresh() {
   if (/^(INPUT|SELECT)$/.test(document.activeElement?.tagName) || $("#sheet").open || adding) return;
   if (["today", "watchlist", "portfolio"].includes(here())) { const y = scrollY; draw(); scrollTo(0, y); }
 }
-function theme(t) { document.documentElement.dataset.theme = t; $("#theme").textContent = t === "dark" ? "Day" : "Night"; $("meta[name=theme-color]").content = t === "dark" ? "#050f1a" : "#0a2036"; scene.set({ night: t === "dark" ? 1 : 0 }); }
+/** Day or night, in either world. Space is always dark around you; there, night turns the planet to its dark side. */
+function theme(t) {
+  side = t; const e = document.documentElement; e.dataset.world = my.world; e.dataset.theme = orbit() ? "dark" : t;
+  $("#theme").textContent = t === "dark" ? "Day" : "Night"; $("meta[name=theme-color]").content = orbit() ? "#020407" : t === "dark" ? "#050f1a" : "#0a2036";
+  const say = orbit() ? "Return to the ocean" : "Fly into space"; $("#sun").setAttribute("aria-label", say); $("#sun").dataset.say = say;
+  layout();
+}
 theme(my.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
-$("#theme").addEventListener("click", () => { my.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; save(); theme(my.theme); });
+$("#theme").addEventListener("click", () => { my.theme = side === "dark" ? "light" : "dark"; save(); theme(my.theme); });
+/** The night sky that carries on behind the page in space: a few bright stars, a great many faint ones. */
+(() => {
+  const c = document.createElement("canvas"), n = c.width = c.height = 900, g = c.getContext("2d"); if (!g) return;
+  let q = 7; const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 260; i++) { const m = r() ** 9, x = r() * n, y = r() * n, w = r(); g.globalAlpha = .10 + .22 * r() + .65 * m; g.fillStyle = w < .25 ? "#b9d0ff" : w > .85 ? "#ffd9b0" : "#ffffff"; g.beginPath(); g.arc(x, y, .45 + 1.05 * m, 0, 7); g.fill(); }
+  try { document.documentElement.style.setProperty("--stars", `url(${c.toDataURL()})`); } catch { /* plain black is fine */ }
+})();
+// The sun is a door. Tap it on the front page and the site changes worlds.
+$("#sun").addEventListener("click", () => {
+  unhint(); const to = orbit() ? "sea" : "space";
+  stage.classList.add("flying"); scene.fly(to, () => { my.world = to; save(); theme(side); if (D.signals) draw(); tell(); setTimeout(() => { stage.classList.remove("flying"); if (D.signals) draw(true); }, scene.playing ? 950 : 0); });
+});
 const motion = $("#motion"), tell = () => { motion.textContent = scene.playing ? "Pause motion" : "Play motion"; motion.hidden = !scene.ok; };
 motion.addEventListener("click", () => { my.motion = scene.playing ? "off" : "on"; save(); scene.play(!scene.playing); });
 $("#sea")?.addEventListener("playing", tell);

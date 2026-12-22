@@ -29,7 +29,9 @@ The engine runs by itself on weekdays at 22:15 UTC, after the US market closes. 
 
 The sky at the top of every page is a reading, not a picture. The sun climbs as more assets are favored, the sea roughens as market stress rises, and haze thickens when the economy has no clear season. Night turns the sun into a moon. *Pause motion* stops the movement and *Play motion* starts it, and the choice is remembered. Gains are green and losses red everywhere; economic dials, pair gaps and risk shares stay neutral because plus is not good there. It works on phones and tablets, upright or sideways.
 
-If you change `app.js`, `ui.js`, `calc.js`, `scene.js` or `app.css`, raise the `?v=` number in `docs/index.html` and at the top of `docs/app.js` so browsers fetch the new files together.
+**Tap the sun on the Today page to leave the planet.** The whole site changes to a view from orbit, and tapping the sun again brings you home. The data and the pages are the same. The sun still rises with the share of favored assets, cyclones and lightning build with market stress, and the aurora brightens when the season is unclear. Each of the other pages has a world of its own; those are scenery and carry no data. *Night* turns the planets to their dark side.
+
+If you change `app.js`, `ui.js`, `calc.js`, `scene.js`, `space.js` or `app.css`, raise the `?v=` number in `docs/index.html` and at the top of `docs/app.js` and `docs/scene.js` so browsers fetch the new files together.
 
 **Your holdings and targets stay in your browser.** They are never sent anywhere, including this repository. Use *Back up everything* before switching devices.
 
