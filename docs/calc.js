@@ -23,7 +23,7 @@ export function portfolio(holdings, cash, assets, usdPrice, returns, rules) {
   const rows = holdings.map(h => {
     const a = by[h.sym], p = a ? usdPrice(a) : null, price = p ?? h.cost ?? 0;
     const value = h.qty * price, cost = h.cost > 0 ? h.qty * h.cost : null;
-    return { ...h, a, price, live: p != null, value, cost, gain: cost ? value - cost : null, gainPct: cost ? value / cost - 1 : null };
+    return { ...h, each: h.cost ?? null, a, price, live: p != null, value, cost, gain: cost ? value - cost : null, gainPct: cost ? value / cost - 1 : null };
   });
   const invested = rows.reduce((s, r) => s + r.value, 0), total = invested + (cash || 0);
   rows.forEach(r => { r.w = total > 0 ? r.value / total : 0; });
@@ -32,6 +32,7 @@ export function portfolio(holdings, cash, assets, usdPrice, returns, rules) {
   rows.forEach(r => { w[r.sym] = (w[r.sym] || 0) + r.w; });
   const syms = Object.keys(w).filter(s => returns?.r?.[s] && by[s]);
   const T = returns?.dates?.length || 0, series = syms.map(s => returns.r[s].map(v => (v == null ? 0 : v)));
+  const blind = Object.keys(w).filter(s => !syms.includes(s));       // no price history at all
   const short = syms.filter(s => returns.r[s].filter(v => v == null).length > T / 3);
   const mix = Array.from({ length: T }, (_, t) => syms.reduce((x, s, i) => x + w[s] * Math.expm1(series[i][t]), 0));
   const mean = mix.reduce((a, b) => a + b, 0) / (T || 1);
@@ -60,7 +61,7 @@ export function portfolio(holdings, cash, assets, usdPrice, returns, rules) {
   });
   if (vol > L.target_vol + 1e-9) breaches.push(`Expected swings are ${pct(vol)} a year. The target is ${pct(L.target_vol)}.`);
   const cost = rows.reduce((s, r) => s + (r.cost || 0), 0), gain = rows.reduce((s, r) => s + (r.gain || 0), 0);
-  return { rows, total, invested, cost, gain, w, cls, vol, risk, short, dd, worst4, breaches, weeks: T };
+  return { rows, total, invested, cost, gain, w, cls, vol, risk, short, blind, dd, worst4, breaches, weeks: T };
 }
 
 /** What the rulebook says about one holding. The first rule that applies wins. */
@@ -109,11 +110,13 @@ export function fromCsv(text) {
  * `assets` is the engine's asset list; Hydra's own data is never changed.
  */
 export function fromHydra(state, assets) {
-  const known = new Set(assets.map(a => a.symbol)), out = { holdings: [], targets: {}, watch: [], missing: [] };
-  const symbol = f => (f?.yahoo ? String(f.yahoo).toUpperCase() : f?.metal === "XAG" ? "SI=F" : f?.metal === "XAU" ? "GC=F" : assets.find(a => a.cg && a.cg === f?.cg)?.symbol || null);
+  const known = new Set(assets.map(a => a.symbol)), low = x => String(x || "").toLowerCase(), out = { holdings: [], targets: {}, prices: {}, watch: [], missing: [] }, names = {};
+  const symbol = f => (f?.yahoo ? String(f.yahoo).toUpperCase() : f?.metal === "XAG" ? "SI=F" : f?.metal === "XAU" ? "GC=F" : assets.find(a => (a.cg && a.cg === f?.cg) || (a.dex && low(a.dex) === low(f?.dex)))?.symbol || null);
   const list = Array.isArray(state?.assets) ? state.assets : [];
   for (const a of list) {
-    const sym = symbol(a.feed);
+    const sym = symbol(a.feed) || assets.find(x => low(x.name) === low(a.name))?.symbol;
+    names[a.id] = sym;
+    if (sym && Number(a.feed?.manual ?? a.manual) > 0) out.prices[sym] = Number(a.feed?.manual ?? a.manual);
     if (!sym || !known.has(sym)) { out.missing.push(a.name || a.id); continue; }
     out.watch.push(sym);
     const t = a.fpp?.mode !== "unknown" && Number(a.fpp?.base);
@@ -121,7 +124,7 @@ export function fromHydra(state, assets) {
   }
   for (const x of Array.isArray(state?.holdings) ? state.holdings : []) {
     const [id, i] = String(x.key).split(":"), a = list.find(y => y.id === id), sub = i === undefined ? null : a?.subs?.[+i];
-    const sym = i === undefined ? symbol(a?.feed) : symbol(sub?.feed), qty = Number(x.units);
+    const sym = i === undefined ? names[id] : symbol(sub?.feed), qty = Number(x.units);
     if (sym && qty > 0) out.holdings.push({ sym, qty, cost: Number(x.cost) > 0 ? Number(x.cost) : null, date: null });
     else if (qty > 0) out.missing.push(sub?.label || a?.name || String(x.key));
   }

@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from . import __version__, explain, features, ledger, pairs, regime, relations, risk
-from .config import ROOT, load_assets, load_constitution, load_macro
+from .config import ROOT, load_assets, load_constitution, load_extras, load_macro
 from .explain import finite
 from .model import Model, calibrate, eligibility, targets
 from .stats import nw_t
@@ -61,7 +61,7 @@ def _season_table(market, A, rules):
     return out
 
 
-def run(market, rules, root=ROOT, out_dir=None, headlines=True, placebos=100, write_ledger=True, use_gbm=True):
+def run(market, rules, root=ROOT, out_dir=None, headlines=True, placebos=100, write_ledger=True, use_gbm=True, extras=()):
     t0 = time.time()
     root, out_dir = pathlib.Path(root), pathlib.Path(out_dir or ROOT / "docs" / "data")
     say = lambda s: print(f"[{time.time() - t0:6.1f}s] {s}", flush=True)
@@ -154,6 +154,10 @@ def run(market, rules, root=ROOT, out_dir=None, headlines=True, placebos=100, wr
                                               for a in assets if past.get(a["symbol"]) and past[a["symbol"]] != a["call"]],
         evidence=dict(grade=grade, text=etext, t=round(ic_t, 2), ic=round(ic_m, 4), months=round(ic_n / 4.2)), calibration=cal, health=market.health)
     d["briefing"] = explain.briefing(d)
+    d["assets"] += [dict(symbol=x["symbol"], order=len(cols) + i, name=x["name"], cls=x["class"], watch=True, leverage=1, invert=False, dex=x.get("dex"),
+                         target=x.get("target"), call="NOT SCORED", why="Not scored: no free price history to test. " + x.get("note", ""),
+                         blocked=["no free price history"], pro=[], con=[], weight=0.0, ta={}, price=None, score=None, trend=None)
+                    for i, x in enumerate(extras)]
     d["briefing_ai"] = explain.polish(d["briefing"])
     if headlines:
         from .data import fetch_headlines
@@ -226,4 +230,4 @@ def _markdown(d):
 def live(root=ROOT, out_dir=None, **kw):
     from .data import load_market
     rules = load_constitution()
-    return run(load_market(load_assets(), load_macro()), rules, root, out_dir, **kw)
+    return run(load_market(load_assets(), load_macro()), rules, root, out_dir, extras=load_extras(), **kw)

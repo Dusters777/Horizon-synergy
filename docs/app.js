@@ -10,7 +10,7 @@ const live = {};                   // symbol -> { p, d1, src }
 const PAGES = { today: "Today", watchlist: "Watchlist", portfolio: "Portfolio", economy: "Economy", ripples: "Ripples", pairs: "Pairs", proof: "Proof" };
 
 /* ---------- your own data, kept only in this browser ---------- */
-const blank = { on: [], off: [], targets: {}, holdings: [], cash: 0, theme: null };
+const blank = { on: [], off: [], targets: {}, prices: {}, holdings: [], cash: 0, theme: null };
 let my = { ...blank };
 try { my = { ...blank, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { /* private window: works, but will not be remembered */ }
 const target = a => (Object.hasOwn(my.targets, a.symbol) ? my.targets[a.symbol] : a.target) || null;      // US dollars each
@@ -32,7 +32,7 @@ async function grab(name) {
   return null;
 }
 const find = sym => D.signals.assets.find(a => a.symbol === sym);
-const quote = a => live[a.symbol]?.p ?? a.price;
+const quote = a => live[a.symbol]?.p ?? a.price ?? my.prices[a.symbol] ?? null;
 const dollars = a => usd(a, quote(a));
 
 async function crypto() {
@@ -46,6 +46,22 @@ async function crypto() {
     refresh();
   } catch { /* keep the last price */ }
 }
+/** Small tokens by contract address, from the pool with the most money in it. */
+async function tokens() {
+  const list = D.signals.assets.filter(a => a.dex);
+  if (!list.length || document.hidden) return;
+  try {
+    const r = await fetch("https://api.dexscreener.com/latest/dex/tokens/" + list.map(a => a.dex.split(":")[1]).join(","));
+    if (!r.ok) return;
+    const pairs = (await r.json()).pairs || [];
+    list.forEach(a => {
+      const [chain, at] = a.dex.toLowerCase().split(":");
+      const best = pairs.filter(p => p.chainId === chain && p.baseToken?.address?.toLowerCase() === at && +p.priceUsd > 0).sort((x, y) => (y.liquidity?.usd || 0) - (x.liquidity?.usd || 0))[0];
+      if (best) live[a.symbol] = { p: +best.priceUsd, d1: best.priceChange?.h24 == null ? null : best.priceChange.h24 / 100, cap: best.marketCap, pool: best.liquidity?.usd, src: "live" };
+    });
+    refresh();
+  } catch { /* keep the last price */ }
+}
 async function quotes() {
   const q = await grab("quotes");
   if (!q || q.time < D.signals.generated) return;
@@ -56,6 +72,8 @@ async function quotes() {
 /** Redraw after an edit, but keep the cursor where the person has moved it. */
 const redraw = () => setTimeout(() => { const k = document.activeElement?.dataset?.k, y = scrollY; draw(); scrollTo(0, y); if (k) document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); });
 const targetBox = a => h("input", { class: "target", inputmode: "decimal", "data-k": "t" + a.symbol, "aria-label": `Your target for ${a.name}, US dollars each`, placeholder: "Set", value: target(a) ?? "", onchange: e => { setTarget(a, e.target.value); redraw(); } });
+const byHand = a => a.price == null && !a.dex;            // no feed anywhere, so the person sets the price
+const priceCell = a => (byHand(a) ? h("input", { class: "target", inputmode: "decimal", "data-k": "p" + a.symbol, "aria-label": `Price for ${a.name}, US dollars`, placeholder: "Your price", value: my.prices[a.symbol] ?? "", onchange: e => { const v = Number(String(e.target.value).replace(/[$,\s]/g, "")); if (v > 0) my.prices[a.symbol] = v; else delete my.prices[a.symbol]; save(); redraw(); } }) : price(dollars(a)));
 const distance = a => { const t = target(a), p = dollars(a); return !t || !p ? "\u2013" : t / p > 11 ? h("span", { class: "up" }, `${Math.round(t / p).toLocaleString()}x`) : move(t / p - 1); };
 
 /* ---------- shared pieces ---------- */
@@ -152,7 +170,7 @@ function table(list, { why = false, targets = false, act = false } = {}) {
         why && h("td", { class: "wrap l opt" }, a.why), act && h("td", null, star(a)));
     }))));
 }
-const big = x => { const [k, w] = x >= 1e15 ? [1e15, " quadrillion"] : x >= 1e12 ? [1e12, " trillion"] : x >= 1e9 ? [1e9, " billion"] : [1e6, " million"]; return "$" + (x / k).toLocaleString("en-US", { maximumSignificantDigits: 3 }) + w; };
+const big = x => { const [k, w] = x >= 1e15 ? [1e15, " quadrillion"] : x >= 1e12 ? [1e12, " trillion"] : x >= 1e9 ? [1e9, " billion"] : x >= 1e6 ? [1e6, " million"] : [1, ""]; return "$" + (x / k).toLocaleString("en-US", { maximumSignificantDigits: 3 }) + w; };
 const managed = a => (a.blocked || []).some(b => /government/.test(b));
 const odds = x => (x == null ? "n/a" : x < .01 ? "under 1%" : plain(x));
 
@@ -220,13 +238,13 @@ pages.portfolio = () => {
   const cell = (a, i, label) => (boxes[a.symbol] ||= [])[i] = h("input", { class: "target", inputmode: "decimal", placeholder: i ? "Optional" : "0", "aria-label": `${label}, ${a.name}` });
   const tracked = free.length > 0 && h("section", null, h("h2", null, held.size ? "Tracked, not held" : "Assets you track"), h("p", { class: "note" }, "Everything on your watchlist. Type how many you own, add your average cost if you know it, and save. Use ounces for gold and silver, pounds for copper, and coins or units for the rest."),
     h("form", { onsubmit: saveAll }, h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Asset"), h("th", { class: "l opt" }, "Call"), h("th", { class: "opt" }, "Price, US$"), h("th", { class: "opt" }, "Your target, US$"), h("th", { class: "opt" }, "To target"), h("th", null, "Quantity"), h("th", null, "Average cost, US$"))),
-      h("tbody", null, free.map(a => h("tr", null, namecell(a), h("td", { class: "l opt" }, tag(a.call)), h("td", { class: "opt" }, price(dollars(a))), h("td", { class: "opt" }, targetBox(a)), h("td", { class: "opt" }, distance(a)), h("td", null, cell(a, 0, "Quantity")), h("td", null, cell(a, 1, "Average cost"))))))),
+      h("tbody", null, free.map(a => h("tr", null, namecell(a), h("td", { class: "l opt" }, tag(a.call)), h("td", { class: "opt" }, priceCell(a)), h("td", { class: "opt" }, targetBox(a)), h("td", { class: "opt" }, distance(a)), h("td", null, cell(a, 0, "Quantity")), h("td", null, cell(a, 1, "Average cost"))))))),
       h("div", { style: { "margin-top": "12px" } }, h("button", { class: "btn main" }, "Save holdings"))));
   /* Hydra is on the same site, so its saved data can be read here */
   const take = raw => {
     const r = fromHydra(raw, d.assets);
     my.holdings = my.holdings.filter(x => x.from !== "hydra").concat(r.holdings.map((x, i) => ({ id: "h" + Date.now().toString(36) + i, ...x, from: "hydra" })));
-    Object.assign(my.targets, r.targets);
+    Object.assign(my.targets, r.targets); Object.assign(my.prices, r.prices);
     r.watch.forEach(k => { const a = find(k); if (a && !mine(a)) toggle(a); });
     my.hydra = true; save(); draw();
     const n = r.holdings.length, t = Object.values(r.targets).filter(Boolean).length;
@@ -268,10 +286,10 @@ pages.portfolio = () => {
       fact("Deepest fall", pct(P.dd), "From peak to trough, same mix, same three years"))),
     P.breaches.length > 0 && h("section", null, h("h2", null, "Limits you are over"), h("ul", { class: "breach" }, P.breaches.map(b => h("li", null, b)))),
     h("section", null, h("h2", null, "Holdings"), h("p", { class: "note" }, `"Rulebook" applies the engine's calls and your limits mechanically. It does not know your taxes, goals or plans. Current model grade: ${title(d.evidence.grade)}.`),
-      h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Asset"), h("th", { class: "opt" }, "Quantity"), h("th", { class: "opt" }, "Average cost"), h("th", { class: "opt" }, "Price, US$"), h("th", null, "Value"), h("th", { class: "opt" }, "Gain"), h("th", null, "Share"), h("th", { class: "l opt" }, "Call"), h("th", { class: "l" }, "Rulebook"), h("th", null, ""))),
+      h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Asset"), h("th", { class: "opt" }, "Quantity"), h("th", { class: "opt" }, "Cost each, US$"), h("th", { class: "opt" }, "Price, US$"), h("th", null, "Value"), h("th", { class: "opt" }, "Gain"), h("th", null, "Share"), h("th", { class: "l opt" }, "Call"), h("th", { class: "l" }, "Rulebook"), h("th", null, ""))),
         h("tbody", null, P.rows.sort((a, b) => b.value - a.value).map(r => {
           const [w, why] = advise(r, P.w[r.sym], rules, x => money(x, 0), r.a && target(r.a));
-          const edit = (k, label) => h("input", { class: "target", inputmode: "decimal", "data-k": k + r.id, "aria-label": `${label}, ${r.sym}`, value: r[k] ?? "", placeholder: "Add", onchange: e => { const v = e.target.value.trim() ? n0(e.target.value) : null, x = my.holdings.find(y => y.id === r.id); if (k === "qty" ? v > 0 : v == null || v >= 0) { x[k] = v; save(); } redraw(); } });
+          const edit = (k, label) => h("input", { class: "target", inputmode: "decimal", "data-k": k + r.id, "aria-label": `${label}, ${r.sym}`, value: (k === "cost" ? r.each : r.qty) ?? "", placeholder: "Add", onchange: e => { const v = e.target.value.trim() ? n0(e.target.value) : null, x = my.holdings.find(y => y.id === r.id); if (k === "qty" ? v > 0 : v == null || v >= 0) { x[k] = v; save(); } redraw(); } });
           return h("tr", null, r.a ? namecell(r.a) : h("td", null, r.sym), h("td", { class: "opt" }, edit("qty", "Quantity")), h("td", { class: "opt" }, edit("cost", "Average cost")), h("td", { class: "opt" }, price(r.price), !r.live && h("div", { class: "sym" }, "your cost")), h("td", null, money(r.value, 0)),
             h("td", { class: "opt" }, r.gainPct == null ? "n/a" : move(r.gainPct)), h("td", null, plain(r.w)), h("td", { class: "l opt" }, r.a ? tag(r.a.call) : "\u2013"), h("td", { class: "wrap l" }, h("b", { style: { color: "var(--ink)" } }, w + ". "), why),
             h("td", null, h("button", { class: "btn small", type: "button", "aria-label": `Delete ${r.sym}`, onclick: () => { my.holdings = my.holdings.filter(x => x.id !== r.id); save(); draw(); } }, "Delete")));
@@ -279,6 +297,7 @@ pages.portfolio = () => {
     tracked,
     h("section", { class: "half" }, h("div", null, h("h2", null, "Where your risk comes from"), h("p", { class: "note", style: { margin: "6px 0 12px" } }, "Share of the portfolio's total swings. A small position can carry a big share. Negative means it cushions the rest."), bars(riskRows, { signed: riskRows.some(r => r.value < -.005), color: "var(--s1)" })),
       h("div", null, h("h2", null, "Where your money is"), h("p", { class: "note", style: { margin: "6px 0 12px" } }, "Share of total value by type, including cash."), bars([...Object.entries(P.cls).map(([k, v]) => ({ name: NAMES[k], value: v, text: plain(v) })), ...(my.cash ? [{ name: "Cash", value: my.cash / P.total, text: plain(my.cash / P.total) }] : [])].sort((a, b) => b.value - a.value), { signed: false, max: 1, color: "var(--s1)" }))),
+    P.blind.length > 0 && h("p", { class: "note", style: { "margin-top": "14px" } }, `No price history for ${P.blind.map(k => find(k)?.name || k).join(", ")}, so they count toward your total but are missing from the risk figures.`),
     P.short.length > 0 && h("p", { class: "note", style: { "margin-top": "14px" } }, `Short price history for ${P.short.map(k => find(k).name).join(", ")}, so the risk figures understate them.`)];
 };
 const fact = (k, v, sub) => h("div", null, h("dt", null, k), h("dd", null, v, sub && h("small", null, sub)));
@@ -374,7 +393,7 @@ function open(sym) {
     h("h1", null, a.name), h("p", { class: "note" }, `${a.symbol}, ${NAMES[a.cls].toLowerCase()}${a.invert ? ", quoted per US dollar" : ""}`),
     h("div", { class: "row", style: { margin: "14px 0" } }, tag(a.call), h("b", { style: { "font-size": "22px" } }, price(quote(a))), move(live[sym]?.d1 ?? a.d1), star(a)),
     h("p", null, a.why),
-    h("section", null, lines({ narrow: true, height: 230, dates: a.hist.dates, label: `${a.name} price over one year`, refs: near ? [{ name: `Your target ${price(tgt)}`, value: tgt }] : [], series: [{ name: a.name, color: "var(--s1)", values: a.hist.px }] })),
+    a.hist && h("section", null, lines({ narrow: true, height: 230, dates: a.hist.dates, label: `${a.name} price over one year`, refs: near ? [{ name: `Your target ${price(tgt)}`, value: tgt }] : [], series: [{ name: a.name, color: "var(--s1)", values: a.hist.px }] })),
     scored && h("section", null, h("dl", { class: "facts" }, fact("Opportunity score", a.score.toFixed(0), "50 is typical"), fact("Trend score", a.trend?.toFixed(0) ?? "n/a", a.trend >= 60 ? "Rising" : a.trend <= 40 ? "Falling" : "Sideways"),
       a.odds && fact("Rose next month", plain(a.odds.up), `For past scores like this. All assets: ${plain(D.signals.calibration[0]?.base_up)}`), a.odds && fact("Beat the typical asset", plain(a.odds.beat), "For past scores like this. A coin flip is 50%"),
       a.weight > 0 && fact("Model would hold", plain(a.weight, 1), "Of a whole portfolio"))),
@@ -382,7 +401,8 @@ function open(sym) {
       fact("Odds within a year", managed(a) ? "Unknowable" : a.vol ? odds(touchOdds(p0, tgt, a.vol)) : "n/a", managed(a) ? "A government sets this price" : "If the price only wanders at its usual volatility"),
       implied && fact("What it would take", big(implied), `Value of every ${a.name} coin at your target. Today it is ${big(cap)}`))),
     push.length > 0 && scored && h("section", null, h("h2", { style: { "margin-bottom": "12px" } }, "What pushes the score"), bars(push.map(p => ({ name: p.label, sub: `${plain(F.find(f => f.key === p.key)?.weight)} of the vote`, value: p.push, text: (p.push > 0 ? "+" : "\u2212") + Math.abs(p.push).toFixed(2) })))),
-    h("section", null, h("h2", { style: { "margin-bottom": "12px" } }, "Chart readings"), h("dl", { class: "facts" }, t.rsi != null && fact("RSI, 14 days", t.rsi.toFixed(0), rsi), t.macd != null && fact("MACD", t.macd > 0 ? "Positive" : "Negative", "Short-term momentum"), t.sma50 && !a.invert && fact("50-day average", price(t.sma50), a.price > t.sma50 ? "Price is above" : "Price is below"), t.sma200 && !a.invert && fact("200-day average", price(t.sma200), a.price > t.sma200 ? "Price is above" : "Price is below"),
+    live[sym]?.pool != null && h("section", null, h("dl", { class: "facts" }, fact("Money in the trading pool", big(live[sym].pool), "A small pool means a large sale would crash the price"))),
+    t.rsi != null && h("section", null, h("h2", { style: { "margin-bottom": "12px" } }, "Chart readings"), h("dl", { class: "facts" }, t.rsi != null && fact("RSI, 14 days", t.rsi.toFixed(0), rsi), t.macd != null && fact("MACD", t.macd > 0 ? "Positive" : "Negative", "Short-term momentum"), t.sma50 && !a.invert && fact("50-day average", price(t.sma50), a.price > t.sma50 ? "Price is above" : "Price is below"), t.sma200 && !a.invert && fact("200-day average", price(t.sma200), a.price > t.sma200 ? "Price is above" : "Price is below"),
       a.vol && fact("Yearly swings", plain(a.vol)), t.stop && !a.invert && t.stop > 0 && fact("Exit level", price(t.stop), a.price < t.stop ? "Already below it" : "Three average daily ranges under the recent high"))),
     beta.length > 0 && h("section", null, h("h2", { style: { "margin-bottom": "6px" } }, "What it reacts to"), h("p", { class: "note", style: { "margin-bottom": "12px" } }, "How it tends to move on a day when each force rises."), bars(beta.map(([k, v]) => ({ name: lab[k] || k, value: v, text: num(v, 2) })), { max: Math.max(.5, ...beta.map(x => Math.abs(x[1]))) }),
       a.gap != null && h("p", { class: "note", style: { "margin-top": "12px" } }, Math.abs(a.gap) >= 2 ? `Over the past month it moved ${Math.abs(a.gap).toFixed(1)} standard deviations ${a.gap > 0 ? "more" : "less"} than these forces explain. That is an anomaly worth a look.` : "Its past month is in line with these forces.")),
@@ -417,9 +437,9 @@ if (a && b && c) {
   Object.assign(D, { signals: a, research: b, returns: c });
   const old = (Date.now() - new Date(a.generated)) / 36e5;
   $("#status").textContent = `Prices to ${day(a.asof)}. ${old > 96 ? "The engine has not run for " + Math.round(old / 24) + " days. Check the Actions tab on GitHub." : ""}`;
-  $("#foot").replaceChildren(h("p", null, "Research output, not financial advice. Scores describe past patterns and can be wrong. Prices are free feeds and may be delayed. "), h("p", { style: { "margin-top": "6px" } }, "Data: Yahoo Finance, FRED, CFTC, New York Fed, Wikimedia, Coin Metrics, CoinGecko, Google News, Alternative.me, and the Geopolitical Risk Index by Caldara and Iacoviello. ", h("a", { href: `https://github.com/${REPO}` }, "Code and method on GitHub")));
-  draw(); crypto(); quotes();
-  setInterval(crypto, 6e4); setInterval(quotes, 6e5);
+  $("#foot").replaceChildren(h("p", null, "Research output, not financial advice. Scores describe past patterns and can be wrong. Prices are free feeds and may be delayed. "), h("p", { style: { "margin-top": "6px" } }, "Data: Yahoo Finance, FRED, CFTC, New York Fed, Wikimedia, Coin Metrics, CoinGecko, DEX Screener, Google News, Alternative.me, and the Geopolitical Risk Index by Caldara and Iacoviello. ", h("a", { href: `https://github.com/${REPO}` }, "Code and method on GitHub")));
+  draw(); crypto(); tokens(); quotes();
+  setInterval(crypto, 6e4); setInterval(tokens, 6e4); setInterval(quotes, 6e5);
 } else {
   $("#status").textContent = "";
   $("#main").replaceChildren(h("h1", null, "No results yet"), h("p", { class: "empty" }, "The engine publishes its first results a few minutes after it runs. On GitHub, open the Actions tab, choose Run engine and press Run workflow. Then reload this page."));

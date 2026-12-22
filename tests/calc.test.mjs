@@ -24,6 +24,7 @@ const assets = [A("G", "metal", 100), A("S", "equity", 50), A("H", "metal", 10)]
 test("portfolio values, weights and risk", () => {
   const P = portfolio([{ id: 1, sym: "G", qty: 5, cost: 80 }, { id: 2, sym: "S", qty: 8, cost: null }], 100, assets, a => a.price, returns, rules);
   near(P.total, 1000); near(P.gain, 100); near(P.cost, 400); near(P.w.G, .5); near(P.w.S, .4);
+  assert.equal(P.rows.find(r => r.sym === "G").each, 80);                  // cost per unit survives next to total cost
   near(P.risk.G + P.risk.S, 1, 1e-9);
   const g = returns.r.G.map(Math.expm1), s = returns.r.S.map(Math.expm1), mix = g.map((x, i) => .5 * x + .4 * s[i]), m = mix.reduce((a, b) => a + b) / T;
   near(P.vol, Math.sqrt(mix.reduce((a, b) => a + (b - m) ** 2, 0) / (T - 1) * 52), 1e-9);
@@ -63,6 +64,13 @@ test("reads a Hydra watchlist without changing it", () => {
   assert.deepEqual(r.missing, ["Odd Coin", "Options"]);
   assert.equal(JSON.stringify(st), before);
   for (const junk of [null, {}, { assets: "x", holdings: 3 }]) assert.deepEqual(fromHydra(junk, eng).holdings, []);
+});
+test("Hydra tokens match by contract address or name", () => {
+  const eng = [A("WIKI", "crypto", null, { dex: "bsc:0xAB" }), { ...A("ZIMBABWE", "fx", null), name: "Zim (Zimbabwe)" }];
+  const r = fromHydra({ assets: [{ id: "w", name: "Cat", feed: { dex: "bsc:0xab" } }, { id: "zim", name: "Zim (Zimbabwe)", feed: {} }], holdings: [{ key: "w", units: 5, cost: 1 }, { key: "zim", units: 100, cost: 2 }] }, eng);
+  assert.deepEqual(r.holdings.map(x => x.sym), ["WIKI", "ZIMBABWE"]); assert.deepEqual(r.missing, []);
+  const P = portfolio(r.holdings, 0, eng, () => null, returns, rules);
+  near(P.total, 205); assert.deepEqual(P.blind, ["WIKI", "ZIMBABWE"]);
 });
 test("reaching a target comes first", () => {
   const r = { value: 1, price: 12, live: true, a: A("G", "metal", 12, { call: "HOLD" }) };

@@ -39,5 +39,10 @@ def load_assets(path=None) -> pd.DataFrame:
     return df
 
 
+def load_extras(path=None) -> list[dict]:
+    """Assets that are displayed but cannot be scored."""
+    return yaml.safe_load((path or CONFIG / "assets.yaml").read_text(encoding="utf-8")).get("extras") or []
+
+
 def load_macro(path=None) -> dict:
     return yaml.safe_load((path or CONFIG / "macro.yaml").read_text())["fred"]

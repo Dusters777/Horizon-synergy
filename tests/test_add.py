@@ -31,6 +31,12 @@ def test_new_asset(sandbox, monkeypatch):
     assert a.at["PLTR", "watch"] and a.at["PLTR", "class"] == "equity" and "{" not in a.at["PLTR", "name"]
 
 
+def test_new_asset_does_not_land_among_the_extras(sandbox, monkeypatch):
+    extras = config.load_extras(sandbox / "assets.yaml")
+    run(monkeypatch, form("PLTR"))
+    assert config.load_assets().index[-1] == "PLTR" and config.load_extras(sandbox / "assets.yaml") == extras and len(extras) == 3
+
+
 def test_currency_is_flipped(sandbox, monkeypatch):
     run(monkeypatch, form("TRY=X", "Turkish lira", "fx", "Yes"))
     assert config.load_assets().at["TRY=X", "invert"]

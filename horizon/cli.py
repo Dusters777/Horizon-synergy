@@ -62,7 +62,10 @@ def add(symbol, name, cls, invert=False, check=True):
             sys.exit(f"Yahoo Finance has no prices for {symbol}. Check the spelling at finance.yahoo.com.")
         print(f"{symbol}: {len(x)} days of prices, last {x['Close'].iloc[-1]:.6g}")
     line = f"  - {{symbol: {json.dumps(symbol)}, name: {json.dumps(name, ensure_ascii=False)}, class: {cls}, watch: true" + (", invert: true" if invert else "") + "}\n"
-    p.write_text(text.rstrip("\n") + "\n" + line, encoding="utf-8")
+    lines = text.splitlines(keepends=True)
+    start = lines.index("assets:\n")
+    end = next((i for i in range(start + 1, len(lines)) if not lines[i].startswith("  - ")), len(lines))
+    p.write_text("".join(lines[:end]) + line + "".join(lines[end:]), encoding="utf-8")
     load_assets()
     print(f"Added {symbol} ({name}) as {cls}.")
 

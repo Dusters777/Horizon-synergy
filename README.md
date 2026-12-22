@@ -53,6 +53,7 @@ You can also edit `config/assets.yaml` directly.
 | --- | --- | --- |
 | Yahoo Finance, with Stooq as backup | Prices and volume | No |
 | CoinGecko | Live crypto prices in the browser | No |
+| DEX Screener | Small tokens, by contract address | No |
 | FRED | 27 macro series | No |
 | CFTC | Futures positioning | No |
 | New York Fed | Supply-chain pressure | No |

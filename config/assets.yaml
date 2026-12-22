@@ -156,3 +156,10 @@ assets:
   - {symbol: "T", name: "AT&T", class: equity, group: "telecom", wiki: "AT&T"}
   - {symbol: "VZ", name: "Verizon", class: equity, group: "telecom", wiki: "Verizon"}
   - {symbol: "TMUS", name: "T-Mobile", class: equity, group: "telecom", wiki: "T-Mobile_US"}
+
+# Shown and tracked, never scored: there is no free price history to test them on.
+# dex -> priced live in the browser by DEX Screener, by contract address. No dex -> you type the price yourself.
+extras:
+  - {symbol: "BNBTIGER", name: "BNB Tiger", class: crypto, dex: "bsc:0xac68931b666e086e9de380cfdb0fb5704a35dc2d", note: "Several tokens share this name. Check that this contract address is the one you hold."}
+  - {symbol: "WIKICAT", name: "BNB Wiki Cat", class: crypto, dex: "bsc:0x6ec90334d89dbdc89e08a133271be3d104128edb", note: "Several tokens share this name. Check that this contract address is the one you hold."}
+  - {symbol: "ZIMBABWE", name: "Zim (Zimbabwe)", class: fx, note: "These notes left circulation years ago and have no market price, so type what yours are worth to a collector."}
