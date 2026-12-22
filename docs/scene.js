@@ -50,7 +50,7 @@ vec3 sky(vec2 p){
   float h = max(p.y, 0.);
   // thin, high cloud, seen in perspective
   vec2 q = vec2(p.x, 1.) / (h + .16);
-  float n = fbm(q * vec2(.85, 1.9) + vec2(uTime * .012, uTime * .004));
+  float n = fbm(q * vec2(.85, 1.9) + vec2(uTime * .030, uTime * .009));
   float cloud = smoothstep(.50, .92, n) * smoothstep(.015, .20, h) * mix(.55, .9, uHaze);
   float lit = exp(-length(p - uSun) * 1.9);
   c = mix(c, mix(air(vec2(p.x, h * .35)), warm(), .20 + .55 * lit), cloud * mix(.55, .30, uNight));
@@ -63,16 +63,25 @@ vec3 sky(vec2 p){
   return c + sun(p) * mix(1., .75, cloud) * disc;
 }
 
-// slope of the sea at a point: ten travelling waves, finer ones fading with distance
+// slope of the sea at a point. A long swell rolls in toward the viewer, wind waves ride on it, and gusts
+// wander across the surface, so no two moments look the same. Finer waves fade with distance.
 vec2 slope(vec2 w, float dist){
-  vec2 g = vec2(0.); float f = .55, a = .62, t = uTime * .95, turn = 0.;
+  float t = uTime * 1.25;
+  float gust = .62 + .76 * noise(w * vec2(.10, .16) + vec2(uTime * .07, uTime * .22));
+  vec2 g = vec2(0.);
+  float bend = .55 * sin(w.x * .13 + uTime * .11);
+  float a1 = w.y * .30 + bend + t * .74, a2 = w.y * .19 + w.x * .085 + t * .58;
+  g.y += (.50 * cos(a1) * exp(sin(a1) - 1.) + .30 * cos(a2)) / (1. + dist * .010);
+  g.x += .10 * cos(a2);
+  float f = .55, a = .62;
   for(int i = 0; i < 10; i++){
+    float k = float(i), turn = 1.25 * sin(k * 2.399 + .4) * min(1., .35 + k * .16);    // spread around the wind, never against it
     vec2 d = vec2(sin(turn), cos(turn));
-    float ph = dot(d, w) * f + t * sqrt(f) * 1.35;
+    float ph = dot(d, w) * f + t * sqrt(f) * 1.5 + k * 1.7;
     float s = exp(sin(ph) - 1.) * cos(ph);
-    g += d * s * f * a / (1. + pow(dist * f * .020, 2.));
+    g += d * s * f * a * gust / (1. + pow(dist * f * .020, 2.));
     w -= d * s * a * .35;                                            // crests lean and bunch, which keeps it from looking like a grid
-    f *= 1.42; a *= .66; turn += 2.399;
+    f *= 1.42; a *= .66;
   }
   return g;
 }
@@ -98,7 +107,8 @@ void main(){
     // glitter: a road of light under the sun, broken up by the waves
     float road = exp(-pow((p.x - uSun.x) / (.05 + .42 * (-p.y) + .10 * uChop), 2.));
     float spark = pow(clamp(1. - abs(g.x * .9 + g.y * .25), 0., 1.), 5.) * smoothstep(.05, .5, abs(g.y));
-    c += warm() * road * spark * mix(.62, .30, uNight) * exp(p.y * 2.0) * smoothstep(-.06, .10, uSun.y + .03);
+    float wink = .45 + 1.15 * noise(w * vec2(1.1, .45) + vec2(uTime * .8, uTime * 1.9));      // the light on the water comes and goes
+    c += warm() * road * spark * wink * mix(.62, .30, uNight) * exp(p.y * 2.0) * smoothstep(-.06, .10, uSun.y + .03);
     // every favored asset leaves its own thin reflection
     for(int i = 0; i < 24; i++){
       vec3 L = uLight[i];
@@ -120,7 +130,8 @@ void main(){
 
 export function start(canvas, box) {
   const now = { sunX: .34, sunY: .02, chop: .8, haze: .4, night: 0, line: .56 }, want = { ...now };
-  let gl, prog, U = {}, lights = [], scale = 1, playing = true, seen = true, raf = 0, last = 0, clock = 40, slow = 0, frames = 0, ok = false;
+  let gl, prog, U = {}, lights = [], scale = 1, playing = true, seen = true, raf = 0, last = 0, clock = 40, late = 0, frames = 0, away = true, ok = false;
+  let pace = innerWidth >= 1080 ? 15 : 30;                            // shortest time between frames, in ms
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
   const boot = () => {
@@ -163,25 +174,30 @@ export function start(canvas, box) {
   const tick = t => {
     raf = 0;
     const gap = t - last;
-    if (gap >= 30) {
-      const dt = Math.min(gap, 100) / 1000; last = t;
+    if (away || gap >= pace) {
+      const dt = away ? .033 : Math.min(gap, 100) / 1000; last = t;
       if (playing) clock += dt;
       const moving = settle(dt), t0 = performance.now();
       paint();
       gl.flush();
-      // step down on machines that struggle, rather than make the page stutter
-      frames++; slow = slow * .9 + (Math.max(performance.now() - t0, gap - 34)) * .1;
-      if (frames > 25 && slow > 26 && scale > .4) { scale *= .7; frames = 0; slow = 0; } else if (frames > 25 && slow > 60) play(false);
-      if (!playing && !moving) return;
+      // Ease off on machines that struggle: fewer frames, then a softer picture, then fewer frames still.
+      // Time spent scrolled away or in another tab is not slowness, and the sea never stops by itself.
+      if (!away) { frames++; late = late * .95 + (gap > pace + 26 || performance.now() - t0 > 26 ? .05 : 0); }
+      if (frames > 40 && late > .6) {
+        if (pace < 30) pace = 30; else if (scale > .45) scale *= .75; else pace = Math.min(pace * 1.6, 160);
+        frames = 0; late = 0;
+      }
+      away = false;
+      if (!playing && !moving) { away = true; return; }
     }
     wake();
   };
-  const wake = () => { if (!raf && seen && !document.hidden) raf = requestAnimationFrame(tick); };
+  const wake = () => { if (raf) return; if (seen && !document.hidden) raf = requestAnimationFrame(tick); else away = true; };
   const play = on => { playing = on; canvas.dispatchEvent(new CustomEvent("playing", { detail: on })); wake(); };
 
-  new IntersectionObserver(([e]) => { seen = e.isIntersecting; wake(); }).observe(box);
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (!seen) away = true; wake(); }).observe(box);
   new ResizeObserver(() => { if (seen) { paint(); wake(); } }).observe(box);
-  document.addEventListener("visibilitychange", wake);
+  document.addEventListener("visibilitychange", () => { away = true; wake(); });
   canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; ok = false; canvas.style.visibility = "hidden"; });
   canvas.addEventListener("webglcontextrestored", () => { try { ok = boot(); canvas.style.visibility = ""; wake(); } catch { /* the gradient stays */ } });
   calm.addEventListener("change", () => play(!calm.matches));

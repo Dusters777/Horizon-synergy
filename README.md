@@ -27,7 +27,7 @@ The engine runs by itself on weekdays at 22:15 UTC, after the US market closes. 
 | Pairs | Ten relative-value pairs chosen so they are not the same bet |
 | Proof | Backtest, live record, every factor's test result, and the rules |
 
-The sky at the top of every page is a reading, not a picture. The sun climbs as more assets are favored, the sea roughens as market stress rises, and haze thickens when the economy has no clear season. Night turns the sun into a moon. *Pause motion* stops the movement. It works on phones and tablets, upright or sideways.
+The sky at the top of every page is a reading, not a picture. The sun climbs as more assets are favored, the sea roughens as market stress rises, and haze thickens when the economy has no clear season. Night turns the sun into a moon. *Pause motion* stops the movement and *Play motion* starts it, and the choice is remembered. Gains are green and losses red everywhere; economic dials, pair gaps and risk shares stay neutral because plus is not good there. It works on phones and tablets, upright or sideways.
 
 If you change `app.js`, `ui.js`, `calc.js`, `scene.js` or `app.css`, raise the `?v=` number in `docs/index.html` and at the top of `docs/app.js` so browsers fetch the new files together.
 

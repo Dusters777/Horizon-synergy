@@ -2,14 +2,14 @@
 :root{
   color-scheme:light;
   --page:#f5f8f8; --surface:#fff; --raise:#e8eff1; --line:#d2dce1; --hair:#e2e9ec; --ink:#0a2130; --soft:#465e6d; --faint:#667d8a;
-  --for:#1465a6; --against:#b83f29; --for-wash:#dceaf5; --against-wash:#f7e3dd; --hold-wash:#e4ebee; --sun:#ee9a3d;
+  --for:#0c7a43; --against:#c4262e; --for-wash:#daf0e2; --against-wash:#f9dfde; --link:#1465a6; --hold-wash:#e4ebee; --sun:#ee9a3d;
   --s1:#1c6fb0; --s2:#d9822b; --s3:#0e9384; --focus:#1465a6;
   --pad:max(clamp(20px,4.2vw,60px),env(safe-area-inset-left),env(safe-area-inset-right)); --wide:1400px; --ease:cubic-bezier(.2,.7,.2,1);
 }
 :root[data-theme=dark]{
   color-scheme:dark;
   --page:#05111a; --surface:#0a1b27; --raise:#102736; --line:#1f394a; --hair:#142a38; --ink:#e6eff4; --soft:#a5bac7; --faint:#7f97a6;
-  --for:#6cb6ef; --against:#f29079; --for-wash:#12334a; --against-wash:#40251f; --hold-wash:#193242; --sun:#f4b26b;
+  --for:#4fd08b; --against:#ff7f79; --for-wash:#0f3626; --against-wash:#451f22; --link:#6cb6ef; --hold-wash:#193242; --sun:#f4b26b;
   --s1:#4d9fe0; --s2:#d58a3a; --s3:#20a090; --focus:#9ad0f7;
 }
 *{box-sizing:border-box}
@@ -17,7 +17,7 @@ html{-webkit-text-size-adjust:100%;scroll-padding-top:80px}
 body{margin:0;background:var(--page);color:var(--ink);font:400 16px/1.55 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums;transition:background-color .6s}
 h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}
 ul{list-style:none}
-a{color:var(--for);text-underline-offset:3px}
+a{color:var(--link);text-underline-offset:3px}
 button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 main:focus{outline:0}
@@ -205,7 +205,7 @@ dialog::backdrop{background:rgb(4 20 32/.55);-webkit-backdrop-filter:blur(3px);b
 .cap .note{color:rgb(255 255 255/.84);margin-top:6px}
 .cap .row{margin-top:20px;gap:12px 16px}
 .cap .now{font-size:27px;font-stretch:112%;font-weight:420;letter-spacing:-.015em}
-.cap :is(.up,.down){color:#fff}
+.cap :is(.up,.down){padding:3px 10px;border-radius:99px;font-weight:560} .cap .up{background:var(--for-wash)} .cap .down{background:var(--against-wash)}
 .cap .btn{background:rgb(6 24 38/.35);border-color:rgb(255 255 255/.4);color:#fff}
 .close{position:sticky;top:18px;float:right;margin:18px 20px 0 0;z-index:3;background:rgb(6 24 38/.6)!important;border-color:rgb(255 255 255/.45)!important;color:#fff!important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .in{padding:26px 34px 54px}

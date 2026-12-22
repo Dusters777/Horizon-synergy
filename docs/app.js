@@ -1,6 +1,6 @@
-import { $, h, s, num, pct, plain, money, price, day, hint, unhint, lines, bars, trace } from "./ui.js?v=4";
-import { start } from "./scene.js?v=4";
-import { touchOdds, usd, portfolio, advise, toCsv, fromCsv, fromHydra, NAMES } from "./calc.js?v=4";
+import { $, h, s, num, pct, plain, money, price, day, hint, unhint, lines, bars, trace } from "./ui.js?v=5";
+import { start } from "./scene.js?v=5";
+import { touchOdds, usd, portfolio, advise, toCsv, fromCsv, fromHydra, NAMES } from "./calc.js?v=5";
 
 const REPO = "Dusters777/Horizon-synergy";
 const RAW = `https://raw.githubusercontent.com/${REPO}/data/`;
@@ -11,7 +11,7 @@ const live = {};                   // symbol -> { p, d1, src }
 const PAGES = { today: "Today", watchlist: "Watchlist", portfolio: "Portfolio", economy: "Economy", ripples: "Ripples", pairs: "Pairs", proof: "Proof" };
 
 /* ---------- your own data, kept only in this browser ---------- */
-const blank = { on: [], off: [], targets: {}, prices: {}, holdings: [], cash: 0, theme: null, still: false };
+const blank = { on: [], off: [], targets: {}, prices: {}, holdings: [], cash: 0, theme: null, motion: null };
 let my = { ...blank };
 try { my = { ...blank, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { /* private window: works, but will not be remembered */ }
 const target = a => (Object.hasOwn(my.targets, a.symbol) ? my.targets[a.symbol] : a.target) || null;      // US dollars each
@@ -80,14 +80,19 @@ const distance = a => { const t = target(a), p = dollars(a); return !t || !p ? "
 /* ---------- shared pieces ---------- */
 const title = c => c.toLowerCase().replace(/^./, x => x.toUpperCase());
 const tag = c => h("span", { class: "call " + ({ "STRONG BUY": "for strong", BUY: "for", REDUCE: "against", SELL: "against", "NOT SCORED": "off" }[c] || "") }, title(c));
-const tone = x => (x == null ? "" : x >= 0 ? "up" : "down");
-const move = x => h("span", { class: tone(x) }, pct(x));
+// Green for plus, red for minus, plain for a figure that rounds to zero. The sign is always written too, for anyone who cannot tell the two apart.
+const tone = x => (x == null || Math.abs(x) < 5e-4 ? "" : x > 0 ? "up" : "down");
+const move = (x, d) => h("span", { class: tone(x) }, pct(x, d));
+const signed = (x, d) => h("span", { class: Number(Math.abs(x ?? 0).toFixed(d)) === 0 ? "" : x > 0 ? "up" : "down" }, num(x, d));
+/** The past year as gain or loss to someone holding it. A currency quoted per dollar is turned the right way up. */
+const held = a => (a.invert ? a.hist?.px?.map(x => (x ? 1 / x : null)) : a.hist?.px);
+const hue = a => { const k = (held(a) || []).filter(x => x != null), y = a.y1 ?? (k.length > 1 ? k.at(-1) / k[0] - 1 : 0); return { up: "var(--for)", down: "var(--against)" }[tone(y)] || "var(--soft)"; };
 function gauge(v) {
   if (v == null) return "\u2013";
   const w = Math.abs(v - 50);
   return h("span", { class: "gauge" }, h("span", null, v.toFixed(0)), h("i", null, h("b", { style: { left: (v >= 50 ? 50 : v) + "%", width: w + "%", background: v >= 50 ? "var(--for)" : "var(--against)" } }), h("u", { style: { left: v + "%", background: v >= 50 ? "var(--for)" : "var(--against)" } })));
 }
-const year = a => trace(a.hist?.px, { label: `${a.name}, price over the past year` }) || "\u2013";
+const year = a => trace(held(a), { color: hue(a), label: `${a.name}, price over the past year` }) || "\u2013";
 const namecell = a => h("td", null, h("button", { class: "link", type: "button", onclick: e => { e.stopPropagation(); open(a.symbol); } }, a.name), " ", h("span", { class: "sym" }, a.symbol));
 const go = a => ({ class: "go", onclick: e => { if (!e.target.closest("button,input,a")) open(a.symbol); } });
 const star = a => h("button", { class: "btn small", type: "button", "aria-label": `${mine(a) ? "Remove" : "Add"} ${a.name} ${mine(a) ? "from" : "to"} watchlist`, onclick: () => { toggle(a); draw(); } }, mine(a) ? "Remove" : "Watch");
@@ -124,7 +129,7 @@ function horizon(list, W, H, top, line, bottom) {
         l && s("text", { x: l[0], y: l[1], "text-anchor": l[2] }, a.name));
       g.addEventListener("click", () => open(a.symbol));
       g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(a.symbol); } });
-      const show = (cx, cy) => hint(cx, cy, h("div", null, h("b", null, a.name)), h("div", null, `${title(a.call)}. Score ${a.score.toFixed(0)}, trend ${a.trend.toFixed(0)}`), trace(a.hist?.px, { w: 190, h: 42, color: "currentColor" }) || "");
+      const show = (cx, cy) => hint(cx, cy, h("div", null, h("b", null, a.name)), h("div", null, `${title(a.call)}. Score ${a.score.toFixed(0)}, trend ${a.trend.toFixed(0)}`), trace(held(a), { w: 190, h: 42, color: "currentColor" }) || "");
       g.addEventListener("pointermove", e => show(e.clientX, e.clientY));
       g.addEventListener("focus", () => { if (g.matches(":focus-visible")) { const r = g.querySelector(".core").getBoundingClientRect(); show(r.right, r.top); } });
       g.addEventListener("pointerleave", unhint); g.addEventListener("blur", unhint);
@@ -298,10 +303,10 @@ pages.portfolio = () => {
   const riskRows = Object.keys(P.risk).sort((a, b) => P.risk[b] - P.risk[a]).slice(0, 12).map(k => ({ name: find(k).name, sub: `${plain(P.w[k])} of the money`, value: P.risk[k], text: plain(P.risk[k]), onclick: () => open(k) }));
   return [...top,
     h("section", { style: { "margin-top": "22px" } }, h("dl", { class: "facts panel" },
-      fact("Gain or loss", P.cost ? h("span", { class: tone(P.gain) }, money(P.gain, 0)) : "n/a", P.cost ? `${pct(P.gain / P.cost)} on ${money(P.cost, 0)} with a known cost` : "Add a cost to see this"),
+      fact("Gain or loss", P.cost ? h("span", { class: tone(P.gain) }, money(P.gain, 0)) : "n/a", P.cost ? [move(P.gain / P.cost), ` on ${money(P.cost, 0)} with a known cost`] : "Add a cost to see this"),
       fact("Expected swing", plain(P.vol) + " a year", `The rulebook aims for ${plain(rules.limits.target_vol)} or less`),
-      fact("Worst month", pct(P.worst4), "What today's mix would have done in its worst four weeks of the past three years"),
-      fact("Deepest fall", pct(P.dd), "From peak to trough, same mix, same three years"))),
+      fact("Worst month", move(P.worst4), "What today's mix would have done in its worst four weeks of the past three years"),
+      fact("Deepest fall", move(P.dd), "From peak to trough, same mix, same three years"))),
     P.breaches.length > 0 && h("section", null, h("h2", null, "Limits you are over"), h("ul", { class: "breach" }, P.breaches.map(b => h("li", null, b)))),
     h("section", null, h("h2", null, "Holdings"), h("p", { class: "note" }, `"Rulebook" applies the engine's calls and your limits mechanically. It does not know your taxes, goals or plans. Current model grade: ${title(d.evidence.grade)}.`),
       h("div", { class: "scroll" }, h("table", { class: "cards hold" }, h("thead", null, h("tr", null, h("th", null, "Asset"), h("th", null, "Quantity"), h("th", null, "Cost each, US$"), h("th", { class: "opt low" }, "Price, US$"), h("th", null, "Value"), h("th", { class: "opt" }, "Gain"), h("th", null, "Share"), h("th", { class: "l opt low" }, "Call"), h("th", { class: "l" }, "Rulebook"), h("th", null, ""))),
@@ -389,7 +394,7 @@ pages.ripples = () => {
   const R = D.research, rp = R.ripple, x = rp[driver] || rp[driver = Object.keys(rp)[0]], L = R.lab;
   const sel = h("select", { "aria-label": "Driver", onchange: e => { driver = e.target.value; draw(true); } }, Object.entries(rp).map(([k, v]) => h("option", { value: k, selected: k === driver }, v.label)));
   const upd = x.links.filter(l => l.corr > 0).slice(0, 10), dn = x.links.filter(l => l.corr < 0).slice(0, 10);
-  const rows = l => bars(l.map(k => ({ name: find(k.asset)?.name || k.asset, sub: k.stable ? null : "New or unstable link", value: k.corr, text: num(k.corr, 2), onclick: () => open(k.asset), tip: `Last five years ${k.corr.toFixed(2)}, the five before that ${k.before == null ? "unknown" : k.before.toFixed(2)}` })), { max: 1, signed: false, color: l === upd ? "var(--for)" : "var(--against)" });
+  const rows = l => bars(l.map(k => ({ name: find(k.asset)?.name || k.asset, sub: k.stable ? null : "New or unstable link", value: k.corr, text: signed(k.corr, 2), onclick: () => open(k.asset), tip: `Last five years ${k.corr.toFixed(2)}, the five before that ${k.before == null ? "unknown" : k.before.toFixed(2)}` })), { max: 1, signed: false, color: l === upd ? "var(--for)" : "var(--against)" });
   const now = Math.abs(x.now) >= 1.25 ? `It is making an unusual move right now: ${Math.abs(x.now).toFixed(1)} standard deviations ${x.now > 0 ? "up" : "down"} over the past month.` : "Its move over the past month is within the normal range.";
   return [h("h1", null, "When one thing moves, what else does?"),
     h("div", { class: "row", "data-hero": true, style: { "margin-top": "22px", "align-items": "end" } }, h("label", null, "Driver", sel)), h("p", { class: "lede" }, now),
@@ -425,7 +430,7 @@ pages.proof = () => {
   return [h("h1", null, heads[e.grade] + "."), h("p", { class: "lede" }, e.text),
     b && h("section", null, h("h2", null, "Would it have made money?"), h("p", { class: "note" }, `$1 invested in ${b.start.slice(0, 4)}. Each decision used only what was known that day, was filled the next day, and paid trading costs.`),
       lines({ dates: b.curve.dates, label: "Growth of one dollar", height: 340, fmt: v => "$" + v.toFixed(2).replace(/\.00$/, ""), series: [{ name: "The engine", color: "var(--s1)", values: b.curve.strategy }, { name: "Own a bit of everything", color: "var(--s2)", values: b.curve.benchmark }, ...(b.curve.spy ? [{ name: "S&P 500", color: "var(--s3)", values: b.curve.spy }] : [])] }),
-      h("div", { class: "scroll", style: { "margin-top": "16px" } }, h("table", null, h("thead", null, h("tr", null, h("th", null, ""), h("th", null, "Per year"), h("th", null, "Swings per year"), h("th", null, "Worst fall"), h("th", null, "Return per unit of risk"))), h("tbody", null, pf.map(([n, x]) => h("tr", null, h("td", null, n), cell(x.cagr, v => pct(v)), cell(x.vol, v => plain(v, 1)), cell(x.maxdd, v => pct(v, 0)), cell(x.sharpe, v => v.toFixed(2)))))) ),
+      h("div", { class: "scroll", style: { "margin-top": "16px" } }, h("table", null, h("thead", null, h("tr", null, h("th", null, ""), h("th", null, "Per year"), h("th", null, "Swings per year"), h("th", null, "Worst fall"), h("th", null, "Return per unit of risk"))), h("tbody", null, pf.map(([n, x]) => h("tr", null, h("td", null, n), cell(x.cagr, v => move(v)), cell(x.vol, v => plain(v, 1)), cell(x.maxdd, v => move(v, 0)), cell(x.sharpe, v => v.toFixed(2)))))) ),
       h("ul", { class: "check panel", style: { "margin-top": "16px" } },
         chk(b.vs_benchmark.p_better >= .9, `In ${plain(b.vs_benchmark.p_better)} of 1,000 reshuffled histories it beat owning a bit of everything, after adjusting for risk. 90% is the bar.`),
         chk(b.placebo.beaten >= .95, `It beat ${plain(b.placebo.beaten)} of ${b.placebo.n} fake versions of itself that were given the wrong asset's scores. 95% is the bar.`),
@@ -436,7 +441,7 @@ pages.proof = () => {
     h("section", null, h("h2", null, "When it said this, what happened?"), h("p", { class: "note" }, "Past scores grouped by level, with how often the asset then rose and how often it beat the typical asset over the next month. 50% is a coin flip."),
       h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Score"), h("th", null, "Rose"), h("th", null, "Beat the typical asset"), h("th", null, "Average month"), h("th", null, "Months of evidence"))), h("tbody", null, [...d.calibration].reverse().map(c => h("tr", null, h("td", null, `${c.lo} to ${Math.round(c.hi)}`), h("td", null, plain(c.up, 1)), h("td", null, plain(c.beat, 1)), h("td", null, move(c.avg)), h("td", null, c.months))))))),
     h("section", null, h("h2", null, "The factors"), h("p", { class: "note" }, "Each idea was given a direction before testing. If history disagrees it is retired, never flipped to fit. Skill is the average rank correlation with the next month, where 0.03 is respectable. Certainty above 2 is unlikely to be luck."),
-      h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Factor"), h("th", { class: "l" }, "Status"), h("th", null, "Vote"), h("th", null, "Skill"), h("th", null, "Certainty"), h("th", { class: "l opt" }, "Why it might work"))), h("tbody", null, [...R.factors].sort((x, y) => y.weight - x.weight || y.t - x.t).map(f => h("tr", null, h("td", null, f.label), h("td", { class: "l" }, h("span", { class: "call " + (sf[f.state] || "") }, f.state.replace(/^./, c => c.toUpperCase()))), h("td", null, plain(f.weight)), h("td", null, num(f.ic, 3)), h("td", null, num(f.t)), h("td", { class: "wrap l opt" }, f.why)))))),
+      h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Factor"), h("th", { class: "l" }, "Status"), h("th", null, "Vote"), h("th", null, "Skill"), h("th", null, "Certainty"), h("th", { class: "l opt" }, "Why it might work"))), h("tbody", null, [...R.factors].sort((x, y) => y.weight - x.weight || y.t - x.t).map(f => h("tr", null, h("td", null, f.label), h("td", { class: "l" }, h("span", { class: "call " + (sf[f.state] || "") }, f.state.replace(/^./, c => c.toUpperCase()))), h("td", null, plain(f.weight)), h("td", null, signed(f.ic, 3)), h("td", null, signed(f.t, 1)), h("td", { class: "wrap l opt" }, f.why)))))),
       R.gbm.ic != null && h("p", { class: "note", style: { "margin-top": "10px" } }, `A machine-learning model (gradient-boosted trees) sees the same factors and scored ${R.gbm.ic.toFixed(3)} against ${R.gbm.linear_ic.toFixed(3)} for the simple weighted vote. ${R.gbm.used ? "It has earned half the vote." : "It has not earned a vote."}`)),
     h("section", null, h("h2", null, "The constitution"), h("p", { class: "note" }, `Rules the engine obeys and cannot change. Version ${d.constitution.fingerprint}. Edit config/constitution.yaml on GitHub to change them.`),
       h("dl", { class: "facts panel" }, fact("One asset", `${plain(d.constitution.limits.max_position)} at most`), fact("One type", `${plain(d.constitution.limits.max_class)} at most`), fact("Crypto", `${plain(d.constitution.limits.max_crypto)} at most`), fact("Borrowing", d.constitution.limits.max_gross <= 1 ? "Never" : `${d.constitution.limits.max_gross}x`), fact("Loss brake", `From ${plain(d.constitution.brakes.drawdown_start)}`, `Down to ${plain(d.constitution.brakes.drawdown_floor)} invested at a ${plain(d.constitution.brakes.drawdown_full)} loss`), fact("Exposure now", plain(d.exposure), "After the loss and stress brakes")))];
@@ -459,18 +464,18 @@ function open(sym) {
     h("div", { class: "cap" + (a.score != null && a.score < 50 ? " low" : "") }, h("h1", null, a.name), h("p", { class: "note" }, `${a.symbol}, ${NAMES[a.cls].toLowerCase()}${a.invert ? ", quoted per US dollar" : ""}`),
       h("div", { class: "row" }, h("span", { class: "now" }, price(quote(a))), move(live[sym]?.d1 ?? a.d1), tag(a.call), star(a))),
     h("div", { class: "in enter" }, h("p", null, a.why),
-    a.hist && h("section", null, lines({ narrow: true, height: 230, dates: a.hist.dates, label: `${a.name} price over one year`, refs: near ? [{ name: `Your target ${price(tgt)}`, value: tgt }] : [], series: [{ name: a.name, color: "var(--s1)", values: a.hist.px }] })),
+    a.hist && h("section", null, lines({ narrow: true, height: 230, dates: a.hist.dates, label: `${a.name} price over one year`, refs: near ? [{ name: `Your target ${price(tgt)}`, value: tgt }] : [], series: [{ name: a.name, color: a.invert ? "var(--s1)" : hue(a), values: a.hist.px }] })),
     scored && h("section", null, h("dl", { class: "facts" }, fact("Opportunity score", a.score.toFixed(0), "50 is typical"), fact("Trend score", a.trend?.toFixed(0) ?? "n/a", a.trend >= 60 ? "Rising" : a.trend <= 40 ? "Falling" : "Sideways"),
       a.odds && fact("Rose next month", plain(a.odds.up), `For past scores like this. All assets: ${plain(D.signals.calibration[0]?.base_up)}`), a.odds && fact("Beat the typical asset", plain(a.odds.beat), "For past scores like this. A coin flip is 50%"),
       a.weight > 0 && fact("Model would hold", plain(a.weight, 1), "Of a whole portfolio"))),
     tgt && h("section", null, h("h2", { style: { "margin-bottom": "12px" } }, "Your target"), h("dl", { class: "facts" }, fact("Target", "$" + price(tgt), a.target2 ? `Second scenario: $${price(a.target2)}` : "Yours. It does not affect the score"), fact("Distance", distance(a), `From $${price(p0)} now`),
       fact("Odds within a year", managed(a) ? "Unknowable" : a.vol ? odds(touchOdds(p0, tgt, a.vol)) : "n/a", managed(a) ? "A government sets this price" : "If the price only wanders at its usual volatility"),
       implied && fact("What it would take", big(implied), `Value of every ${a.name} coin at your target. Today it is ${big(cap)}`))),
-    push.length > 0 && scored && h("section", null, h("h2", { style: { "margin-bottom": "12px" } }, "What pushes the score"), bars(push.map(p => ({ name: p.label, sub: `${plain(F.find(f => f.key === p.key)?.weight)} of the vote`, value: p.push, text: (p.push > 0 ? "+" : "\u2212") + Math.abs(p.push).toFixed(2) })))),
+    push.length > 0 && scored && h("section", null, h("h2", { style: { "margin-bottom": "12px" } }, "What pushes the score"), bars(push.map(p => ({ name: p.label, sub: `${plain(F.find(f => f.key === p.key)?.weight)} of the vote`, value: p.push, text: h("span", { class: p.push > 0 ? "up" : "down" }, (p.push > 0 ? "+" : "\u2212") + Math.abs(p.push).toFixed(2)) })))),
     live[sym]?.pool != null && h("section", null, h("dl", { class: "facts" }, fact("Money in the trading pool", big(live[sym].pool), "A small pool means a large sale would crash the price"))),
     t.rsi != null && h("section", null, h("h2", { style: { "margin-bottom": "12px" } }, "Chart readings"), h("dl", { class: "facts" }, t.rsi != null && fact("RSI, 14 days", t.rsi.toFixed(0), rsi), t.macd != null && fact("MACD", t.macd > 0 ? "Positive" : "Negative", "Short-term momentum"), t.sma50 && !a.invert && fact("50-day average", price(t.sma50), a.price > t.sma50 ? "Price is above" : "Price is below"), t.sma200 && !a.invert && fact("200-day average", price(t.sma200), a.price > t.sma200 ? "Price is above" : "Price is below"),
       a.vol && fact("Yearly swings", plain(a.vol)), t.stop && !a.invert && t.stop > 0 && fact("Exit level", price(t.stop), a.price < t.stop ? "Already below it" : "Three average daily ranges under the recent high"))),
-    beta.length > 0 && h("section", null, h("h2", { style: { "margin-bottom": "6px" } }, "What it reacts to"), h("p", { class: "note", style: { "margin-bottom": "12px" } }, "How it tends to move on a day when each force rises."), bars(beta.map(([k, v]) => ({ name: lab[k] || k, value: v, text: num(v, 2) })), { max: Math.max(.5, ...beta.map(x => Math.abs(x[1]))) }),
+    beta.length > 0 && h("section", null, h("h2", { style: { "margin-bottom": "6px" } }, "What it reacts to"), h("p", { class: "note", style: { "margin-bottom": "12px" } }, "How it tends to move on a day when each force rises."), bars(beta.map(([k, v]) => ({ name: lab[k] || k, value: v, text: signed(v, 2) })), { max: Math.max(.5, ...beta.map(x => Math.abs(x[1]))) }),
       a.gap != null && h("p", { class: "note", style: { "margin-top": "12px" } }, Math.abs(a.gap) >= 2 ? `Over the past month it moved ${Math.abs(a.gap).toFixed(1)} standard deviations ${a.gap > 0 ? "more" : "less"} than these forces explain. That is an anomaly worth a look.` : "Its past month is in line with these forces.")),
     news.length > 0 && h("section", null, h("h2", null, "Recent headlines"), h("p", { class: "note" }, "For context. Headlines do not affect the score."), h("ul", { class: "news" }, news.filter(n => /^https:\/\//.test(n.url)).map(n => h("li", null, h("a", { href: n.url, target: "_blank", rel: "noopener noreferrer" }, n.title), h("small", null, n.date)))))));
   if (!box.open) box.showModal();
@@ -512,7 +517,7 @@ function layout() {
     plot.replaceChildren(c.count ? c.svg : ""); scene.lights(c.lights);
   } else {
     // on narrow screens the sun would sit behind the words, so the sea starts lower
-    line = end + (W < 1080 ? Math.max(0, w.sunY) * 700 + 58 : 30); H = line + (small ? 78 : 92); plot.replaceChildren(); scene.lights([]); }
+    line = end + (W < 1080 ? Math.max(0, w.sunY) * 700 + 58 : 30); H = line + (small ? 116 : 136); plot.replaceChildren(); scene.lights([]); }
   stage.style.height = H + "px"; stage.style.setProperty("--at", (line / H * 100).toFixed(2) + "%");
   const sunX = small ? .30 : .20 + at * .026;
   // only seen where the browser cannot draw the live sky
@@ -536,9 +541,9 @@ function theme(t) { document.documentElement.dataset.theme = t; $("#theme").text
 theme(my.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 $("#theme").addEventListener("click", () => { my.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; save(); theme(my.theme); });
 const motion = $("#motion"), tell = () => { motion.textContent = scene.playing ? "Pause motion" : "Play motion"; motion.hidden = !scene.ok; };
-motion.addEventListener("click", () => { my.still = scene.playing; save(); scene.play(!scene.playing); });
+motion.addEventListener("click", () => { my.motion = scene.playing ? "off" : "on"; save(); scene.play(!scene.playing); });
 $("#sea")?.addEventListener("playing", tell);
-if (my.still) scene.play(false);
+if (my.motion) scene.play(my.motion === "on");       // a choice made here outranks the device setting
 tell();
 $("#sheet").addEventListener("click", e => { if (e.target === $("#sheet")) $("#sheet").close(); });
 $("#sheet").addEventListener("close", () => { unhint(); draw(); });
